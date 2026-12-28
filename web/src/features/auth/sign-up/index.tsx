@@ -31,16 +31,19 @@ export function SignUp() {
 
   return (
     <AuthLayout>
-      <div className='w-full space-y-8'>
-        <div className='space-y-2'>
-          <h2 className='text-center text-2xl font-semibold tracking-tight sm:text-left'>
+      <div className='w-full space-y-7'>
+        <div className='space-y-3'>
+          <h2 className='text-3xl font-semibold tracking-[-0.035em]'>
             {t('Create an account')}
           </h2>
-          <p className='text-muted-foreground text-left text-sm sm:text-base'>
+          <p className='text-muted-foreground text-sm leading-6'>
+            {t('Create your account and start using the API.')}
+          </p>
+          <p className='text-muted-foreground text-sm'>
             {t('Already have an account?')}{' '}
             <Link
               to='/sign-in'
-              className='hover:text-primary font-medium underline underline-offset-4'
+              className='text-primary font-semibold underline-offset-4 hover:underline'
             >
               {t('Sign in')}
             </Link>
@@ -53,7 +56,7 @@ export function SignUp() {
         <TermsFooter
           variant='sign-up'
           status={status}
-          className='text-center'
+          className='border-border/70 border-t pt-4'
         />
       </div>
     </AuthLayout>

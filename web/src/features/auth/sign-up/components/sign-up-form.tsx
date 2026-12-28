@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button'
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
@@ -286,7 +287,12 @@ export function SignUpForm({
             <FormItem>
               <FormLabel>{t('Username')}</FormLabel>
               <FormControl>
-                <Input placeholder={t('Enter your username')} {...field} />
+                <Input
+                  className='h-11 rounded-xl'
+                  placeholder={t('Enter your username')}
+                  autoComplete='username'
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -302,6 +308,7 @@ export function SignUpForm({
               <FormLabel>{t('Password')}</FormLabel>
               <FormControl describedBy='sign-up-password-strength'>
                 <PasswordInput
+                  className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
                   placeholder={t('Enter password (8–128 characters)')}
                   autoComplete='new-password'
                   {...field}
@@ -325,6 +332,7 @@ export function SignUpForm({
               <FormLabel>{t('Confirm password')}</FormLabel>
               <FormControl describedBy='sign-up-password-confirmation-status'>
                 <PasswordInput
+                  className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
                   placeholder={t('Confirm password')}
                   autoComplete='new-password'
                   {...field}
@@ -343,23 +351,27 @@ export function SignUpForm({
 
         {/* Email Verification Section */}
         {emailVerificationRequired && (
-          <>
-            {/* Email Field */}
+          <div className='border-border/70 bg-muted/25 grid gap-4 rounded-2xl border p-4 sm:p-5'>
             <FormField
               control={form.control}
               name='email'
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>
-                    {t('Email (required for verification)')}
-                  </FormLabel>
+                  <FormLabel>{t('Email')}</FormLabel>
                   <FormControl>
                     <Input
+                      className='h-11 rounded-xl'
                       placeholder={t('name@example.com')}
                       type='email'
+                      autoComplete='email'
                       {...field}
                     />
                   </FormControl>
+                  <FormDescription className='text-xs leading-5'>
+                    {t(
+                      'We will send a 6-digit verification code to this address.'
+                    )}
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -375,42 +387,46 @@ export function SignUpForm({
               disabled={isLoading || isSendingCode}
             />
 
-            {/* Verification Code Field */}
-            <div className='flex items-end gap-2'>
-              <div className='flex-1'>
+            <div className='grid gap-2'>
+              <Label htmlFor='sign-up-verification-code'>
+                {t('Verification code')}
+              </Label>
+              <div className='flex flex-col gap-2 sm:flex-row'>
                 <Input
-                  placeholder={t('Verification code')}
-                  aria-label={t('Verification code')}
+                  id='sign-up-verification-code'
+                  className='h-11 rounded-xl'
+                  placeholder={t('Enter the verification code')}
                   value={verificationCode}
-                  onChange={(e) =>
+                  onChange={(event) =>
                     setVerificationCode(
-                      e.target.value.replaceAll(/\D/g, '').slice(0, 6)
+                      event.target.value.replaceAll(/\D/g, '').slice(0, 6)
                     )
                   }
                   inputMode='numeric'
                   autoComplete='one-time-code'
                   maxLength={6}
                 />
+                <Button
+                  variant='outline'
+                  type='button'
+                  className='h-11 w-full rounded-xl sm:w-auto sm:min-w-28'
+                  disabled={
+                    isLoading ||
+                    isSendingCode ||
+                    isActive ||
+                    !emailValue ||
+                    !imageCaptcha.challenge ||
+                    imageCaptcha.isLoading ||
+                    !imageCaptchaCode.trim() ||
+                    !turnstileReady
+                  }
+                  onClick={() => void handleSendVerificationCode()}
+                >
+                  {verificationCodeAction}
+                </Button>
               </div>
-              <Button
-                variant='outline'
-                type='button'
-                disabled={
-                  isLoading ||
-                  isSendingCode ||
-                  isActive ||
-                  !emailValue ||
-                  !imageCaptcha.challenge ||
-                  imageCaptcha.isLoading ||
-                  !imageCaptchaCode.trim() ||
-                  !turnstileReady
-                }
-                onClick={() => void handleSendVerificationCode()}
-              >
-                {verificationCodeAction}
-              </Button>
             </div>
-          </>
+          </div>
         )}
 
         {/* Turnstile */}
@@ -437,7 +453,7 @@ export function SignUpForm({
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
-        className={cn('grid gap-4', className)}
+        className={cn('grid gap-5', className)}
         {...props}
       >
         {passwordFields}
@@ -452,7 +468,7 @@ export function SignUpForm({
         {passwordRegisterEnabled && (
           <Button
             type='submit'
-            className='mt-2 w-full justify-center gap-2'
+            className='mt-1 h-11 w-full justify-center gap-2 rounded-xl'
             disabled={
               isLoading || isSendingCode || !hasLegalConsent || !turnstileReady
             }

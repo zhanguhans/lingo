@@ -57,11 +57,11 @@ export function ImageCaptcha(props: ImageCaptchaProps) {
       <Label htmlFor='sign-up-image-captcha'>
         {t('Image verification code')}
       </Label>
-      <div className='flex items-center gap-2'>
+      <div className='grid gap-2 sm:grid-cols-[9rem_minmax(0,1fr)]'>
         <Button
           type='button'
           variant='outline'
-          className='h-11 w-36 shrink-0 overflow-hidden p-0'
+          className='h-12 w-full overflow-hidden rounded-xl p-0 sm:h-11'
           onClick={props.onRefresh}
           disabled={props.disabled || props.isLoading}
           aria-label={t('Refresh image verification code')}
@@ -71,6 +71,7 @@ export function ImageCaptcha(props: ImageCaptchaProps) {
         </Button>
         <Input
           id='sign-up-image-captcha'
+          className='h-11 rounded-xl'
           value={props.value}
           onChange={(event) => props.onChange(event.target.value)}
           placeholder={t('Enter the image verification code')}

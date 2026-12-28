@@ -17,13 +17,16 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 import { Link } from '@tanstack/react-router'
+import { Check } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
 
 type AuthLayoutProps = {
-  children: React.ReactNode
+  children: ReactNode
 }
 
 export function AuthLayout({ children }: AuthLayoutProps) {
@@ -31,32 +34,115 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { systemName, logo, loading } = useSystemConfig()
 
   return (
-    <div className='relative grid h-svh max-w-none'>
-      <Link
-        to='/'
-        className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
+    <div className='bg-background relative min-h-svh overflow-x-hidden'>
+      <div
+        aria-hidden='true'
+        className='pointer-events-none absolute inset-0 overflow-hidden'
       >
-        <div className='relative h-8 w-8'>
-          {loading ? (
-            <Skeleton className='absolute inset-0 rounded-full' />
-          ) : (
-            <img
-              src={logo}
-              alt={t('Logo')}
-              className='h-8 w-8 rounded-full object-cover'
+        <div className='bg-primary/10 absolute -top-48 -left-40 size-[32rem] rounded-full blur-3xl' />
+        <div className='bg-primary/8 absolute -right-48 bottom-0 size-[30rem] rounded-full blur-3xl' />
+        <div className='from-primary/5 absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--tw-gradient-stops),transparent_58%)]' />
+      </div>
+
+      <div className='relative mx-auto grid min-h-svh w-full max-w-[1480px] lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)]'>
+        <aside className='hidden p-4 lg:block'>
+          <div className='bg-primary text-primary-foreground relative sticky top-4 flex h-[calc(100svh-2rem)] min-h-[640px] flex-col overflow-hidden rounded-[2rem] px-10 py-12 xl:px-14 xl:py-14'>
+            <div
+              aria-hidden='true'
+              className='text-primary-foreground/[0.08] pointer-events-none absolute inset-0 [background-image:linear-gradient(to_right,currentColor_1px,transparent_1px),linear-gradient(to_bottom,currentColor_1px,transparent_1px)] [background-size:40px_40px]'
             />
-          )}
-        </div>
-        {loading ? (
-          <Skeleton className='h-6 w-24' />
-        ) : (
-          <h1 className='text-xl font-medium'>{systemName}</h1>
-        )}
-      </Link>
-      <div className='container flex items-center pt-16 sm:pt-0'>
-        <div className='mx-auto flex w-full flex-col justify-center space-y-2 px-4 py-8 sm:w-[480px] sm:p-8'>
-          {children}
-        </div>
+            <div
+              aria-hidden='true'
+              className='border-primary-foreground/12 pointer-events-none absolute -top-32 -right-24 size-[28rem] rounded-full border'
+            />
+            <div
+              aria-hidden='true'
+              className='border-primary-foreground/10 pointer-events-none absolute top-1/2 -right-12 size-[22rem] -translate-y-1/2 rounded-full border'
+            />
+            <div
+              aria-hidden='true'
+              className='bg-primary-foreground/8 pointer-events-none absolute -bottom-36 -left-20 size-[24rem] rounded-full blur-2xl'
+            />
+
+            <div className='relative z-10 flex h-full flex-col'>
+              <div className='text-primary-foreground/75 text-sm font-semibold tracking-[0.18em] uppercase'>
+                {loading ? (
+                  <Skeleton className='bg-primary-foreground/20 h-5 w-24 rounded-md' />
+                ) : (
+                  systemName
+                )}
+              </div>
+
+              <div className='mt-16 max-w-xl'>
+                <p className='text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance xl:text-5xl xl:leading-[1.06]'>
+                  {t('One workspace for your AI models.')}
+                </p>
+                <p className='text-primary-foreground/72 mt-6 max-w-lg text-base leading-7 text-pretty'>
+                  {t(
+                    'Connect your preferred providers through one compatible API and manage access, usage, and billing from one place.'
+                  )}
+                </p>
+              </div>
+
+              <ul className='mt-auto grid gap-3 pt-12'>
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
+                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-4' aria-hidden='true' />
+                  </span>
+                  <span className='font-medium'>{t('Unified API access')}</span>
+                </li>
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
+                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-4' aria-hidden='true' />
+                  </span>
+                  <span className='font-medium'>{t('Usage and billing')}</span>
+                </li>
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
+                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-4' aria-hidden='true' />
+                  </span>
+                  <span className='font-medium'>{t('Secure accounts')}</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </aside>
+
+        <main className='flex min-h-svh items-center px-4 py-8 sm:px-8 lg:px-12 xl:px-16'>
+          <div className='mx-auto w-full max-w-[500px]'>
+            <Link
+              to='/'
+              aria-label={t('Go to home')}
+              className='group focus-visible:ring-ring/50 mb-7 inline-flex items-center gap-3 rounded-xl outline-none focus-visible:ring-3'
+            >
+              <div className='bg-card ring-border/80 relative flex size-10 items-center justify-center overflow-hidden rounded-xl shadow-sm ring-1 transition-transform group-hover:-translate-y-0.5'>
+                {loading ? (
+                  <Skeleton className='absolute inset-0 rounded-xl' />
+                ) : (
+                  <img
+                    src={logo}
+                    alt=''
+                    aria-hidden='true'
+                    className='size-full object-cover'
+                  />
+                )}
+              </div>
+              {loading ? (
+                <Skeleton className='h-6 w-24' />
+              ) : (
+                <span className='text-xl font-semibold tracking-tight'>
+                  {systemName}
+                </span>
+              )}
+            </Link>
+
+            <Card className='bg-card/95 shadow-primary/10 ring-border/80 rounded-[1.75rem] py-0 shadow-2xl backdrop-blur-xl'>
+              <CardContent className='px-5 py-6 sm:px-8 sm:py-8'>
+                {children}
+              </CardContent>
+            </Card>
+          </div>
+        </main>
       </div>
     </div>
   )
