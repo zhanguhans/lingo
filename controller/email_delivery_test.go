@@ -86,6 +86,45 @@ func TestResendDeliversThroughSelectedProvider(t *testing.T) {
 	assert.Equal(t, 1, calls, "no SMTP configuration is needed and no duplicate request is made")
 }
 
+func TestBrevoDeliversThroughSelectedProvider(t *testing.T) {
+	configureEmailDelivery(t, map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "New API <sender@example.com>"})
+	calls := 0
+	http.DefaultTransport = emailHTTPTransport(func(request *http.Request) (*http.Response, error) {
+		calls++
+		assert.Equal(t, "https://api.brevo.com/v3/smtp/email", request.URL.String())
+		assert.Equal(t, http.MethodPost, request.Method)
+		assert.Equal(t, "xkeysib-test-key", request.Header.Get("api-key"))
+		assert.Empty(t, request.Header.Get("Authorization"))
+		assert.Equal(t, "application/json", request.Header.Get("Content-Type"))
+		_, hasDeadline := request.Context().Deadline()
+		assert.True(t, hasDeadline, "email delivery must have a bounded wait")
+		var body struct {
+			Sender struct {
+				Name  string `json:"name"`
+				Email string `json:"email"`
+			} `json:"sender"`
+			To []struct {
+				Email string `json:"email"`
+			} `json:"to"`
+			Subject     string `json:"subject"`
+			HTMLContent string `json:"htmlContent"`
+		}
+		require.NoError(t, common.DecodeJson(request.Body, &body))
+		assert.Equal(t, "New API", body.Sender.Name)
+		assert.Equal(t, "sender@example.com", body.Sender.Email)
+		recipients := make([]string, 0, len(body.To))
+		for _, recipient := range body.To {
+			recipients = append(recipients, recipient.Email)
+		}
+		assert.Equal(t, []string{"one@example.com", "two@example.com"}, recipients)
+		assert.Equal(t, "验证码", body.Subject)
+		assert.Equal(t, "<p>123456</p>", body.HTMLContent)
+		return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(`{"messageId":"<email-test-id@example.com>"}`)), Header: make(http.Header)}, nil
+	})
+	require.NoError(t, common.SendEmail("验证码", "one@example.com; two@example.com", "<p>123456</p>"))
+	assert.Equal(t, 1, calls, "no SMTP configuration is needed and no duplicate request is made")
+}
+
 func TestResendFailuresDoNotRetryFallbackOrExposeSensitiveContent(t *testing.T) {
 	for _, status := range []int{302, 400, 401, 403, 429, 500} {
 		t.Run(strconv.Itoa(status), func(t *testing.T) {
@@ -97,6 +136,23 @@ func TestResendFailuresDoNotRetryFallbackOrExposeSensitiveContent(t *testing.T) 
 			})
 			err := common.SendEmail("verification", "one@example.com", "123456 reset-token")
 			require.EqualError(t, err, "Resend email delivery failed (HTTP "+strconv.Itoa(status)+")")
+			assert.Equal(t, 1, calls, "do not retry or follow redirects")
+		})
+	}
+}
+
+func TestBrevoFailuresDoNotRetryFallbackOrExposeSensitiveContent(t *testing.T) {
+	for _, status := range []int{302, 400, 401, 403, 429, 500} {
+		t.Run(strconv.Itoa(status), func(t *testing.T) {
+			configureEmailDelivery(t, map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"})
+			calls := 0
+			http.DefaultTransport = emailHTTPTransport(func(request *http.Request) (*http.Response, error) {
+				calls++
+				return &http.Response{StatusCode: status, Header: http.Header{"Location": []string{"https://untrusted.example/email"}}, Body: io.NopCloser(strings.NewReader(`{"code":"unauthorized","message":"xkeysib-test-key 123456 reset-token"}`))}, nil
+			})
+			err := common.SendEmail("verification", "one@example.com", "123456 reset-token")
+			require.EqualError(t, err, "Brevo email delivery failed (HTTP "+strconv.Itoa(status)+")")
+			assert.NotContains(t, err.Error(), "xkeysib-test-key")
 			assert.Equal(t, 1, calls, "do not retry or follow redirects")
 		})
 	}
@@ -127,6 +183,31 @@ func TestResendRejectsIncompleteOrInvalidConfigurationBeforeSending(t *testing.T
 	}
 }
 
+func TestBrevoRejectsIncompleteOrInvalidConfigurationBeforeSending(t *testing.T) {
+	tests := []struct{ name, key, from, receiver string }{
+		{"missing key", "", "sender@example.com", "one@example.com"},
+		{"header injection", "key\r\nInjected: value", "sender@example.com", "one@example.com"},
+		{"missing sender", "xkeysib-test-key", "", "one@example.com"},
+		{"invalid sender", "xkeysib-test-key", "bad-address", "one@example.com"},
+		{"invalid recipient", "xkeysib-test-key", "sender@example.com", "bad-address"},
+		{"empty recipient", "xkeysib-test-key", "sender@example.com", ""},
+		{"too many recipients", "xkeysib-test-key", "sender@example.com", strings.Repeat("one@example.com;", 50) + "two@example.com"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			configureEmailDelivery(t, map[string]string{"EmailProvider": "brevo", "BrevoApiKey": test.key, "BrevoFrom": test.from})
+			http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+				t.Fatal("invalid settings must not make a request")
+				return nil, errors.New("unexpected request")
+			})
+			err := common.SendEmail("verification", test.receiver, "123456")
+			require.Error(t, err)
+			assert.NotContains(t, err.Error(), "123456")
+			assert.NotContains(t, err.Error(), "xkeysib-test-key")
+		})
+	}
+}
+
 func TestResendRejectsMalformedSuccessAndSanitizesTransportErrors(t *testing.T) {
 	for _, body := range []string{`{}`, `not json`, `{"id":false}`, `{"id":""}`} {
 		t.Run(body, func(t *testing.T) {
@@ -142,12 +223,35 @@ func TestResendRejectsMalformedSuccessAndSanitizesTransportErrors(t *testing.T) 
 	require.EqualError(t, common.SendEmail("verification", "one@example.com", "123456"), "Resend request failed")
 }
 
-func TestSMTPAndLegacyConfigurationNeverUseResend(t *testing.T) {
+func TestBrevoRejectsMalformedSuccessAndSanitizesTransportErrors(t *testing.T) {
+	for _, body := range []string{`{}`, `not json`, `{"messageId":false}`, `{"messageId":""}`} {
+		t.Run(body, func(t *testing.T) {
+			configureEmailDelivery(t, map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"})
+			http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(body)), Header: make(http.Header)}, nil
+			})
+			require.EqualError(t, common.SendEmail("verification", "one@example.com", "123456"), "Invalid Brevo delivery response")
+		})
+	}
+	configureEmailDelivery(t, map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"})
+	http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("xkeysib-test-key 123456 reset-token")
+	})
+	require.EqualError(t, common.SendEmail("verification", "one@example.com", "123456"), "Brevo request failed")
+}
+
+func TestSMTPAndLegacyConfigurationNeverUseHTTPSProviders(t *testing.T) {
 	for _, provider := range []string{"", "smtp", "invalid"} {
 		t.Run("provider="+provider, func(t *testing.T) {
-			configureEmailDelivery(t, map[string]string{"EmailProvider": provider, "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"})
+			configureEmailDelivery(t, map[string]string{
+				"EmailProvider": provider,
+				"ResendApiKey":  "test-key",
+				"ResendFrom":    "sender@example.com",
+				"BrevoApiKey":   "xkeysib-test-key",
+				"BrevoFrom":     "sender@example.com",
+			})
 			http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
-				t.Fatal("SMTP and unknown providers must not invoke Resend")
+				t.Fatal("SMTP and unknown providers must not invoke an HTTPS email provider")
 				return nil, errors.New("unexpected request")
 			})
 			require.Error(t, common.SendEmail("verification", "one@example.com", "123456"))
@@ -155,21 +259,31 @@ func TestSMTPAndLegacyConfigurationNeverUseResend(t *testing.T) {
 	}
 }
 
-func TestEmailOptionsNeverReturnResendCredentials(t *testing.T) {
-	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "private-email-credential", "ResendFrom": "sender@example.com"})
+func TestEmailOptionsNeverReturnAPICredentials(t *testing.T) {
+	configureEmailDelivery(t, map[string]string{
+		"EmailProvider": "resend",
+		"ResendApiKey":  "private-resend-credential",
+		"ResendFrom":    "sender@example.com",
+		"BrevoApiKey":   "private-brevo-credential",
+		"BrevoFrom":     "sender@example.com",
+	})
 	response := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(response)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 	require.Equal(t, http.StatusOK, response.Code)
-	assert.NotContains(t, response.Body.String(), "private-email-credential")
+	assert.NotContains(t, response.Body.String(), "private-resend-credential")
+	assert.NotContains(t, response.Body.String(), "private-brevo-credential")
 	assert.NotContains(t, response.Body.String(), "ResendApiKey")
+	assert.NotContains(t, response.Body.String(), "BrevoApiKey")
 	assert.Contains(t, response.Body.String(), "ResendFrom")
+	assert.Contains(t, response.Body.String(), "BrevoFrom")
 	assert.Contains(t, response.Body.String(), `"key":"ResendKeyConfigured","value":"true"`)
+	assert.Contains(t, response.Body.String(), `"key":"BrevoKeyConfigured","value":"true"`)
 }
 
 func TestEmailProviderOptionRejectsInvalidValues(t *testing.T) {
-	for _, provider := range []string{"", "both", "SMTP", "smtp,resend"} {
+	for _, provider := range []string{"", "both", "SMTP", "smtp,resend", "brevo,resend"} {
 		t.Run(provider, func(t *testing.T) {
 			configureEmailDelivery(t, map[string]string{"EmailProvider": "smtp"})
 			body, err := common.Marshal(OptionUpdateRequest{Key: "EmailProvider", Value: provider})
@@ -179,7 +293,7 @@ func TestEmailProviderOptionRejectsInvalidValues(t *testing.T) {
 			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(string(body)))
 			UpdateOption(context)
 			assert.Contains(t, response.Body.String(), `"success":false`)
-			assert.Contains(t, response.Body.String(), `"message_key":"Email sending method must be SMTP or Resend"`)
+			assert.Contains(t, response.Body.String(), `"message_key":"Email sending method must be SMTP, Resend, or Brevo"`)
 			assert.Equal(t, "smtp", common.OptionMap["EmailProvider"])
 		})
 	}
@@ -207,7 +321,29 @@ func TestEmailProviderCannotActivateIncompleteResend(t *testing.T) {
 	}
 }
 
-func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
+func TestEmailProviderCannotActivateIncompleteBrevo(t *testing.T) {
+	for name, settings := range map[string]map[string]string{
+		"missing key":    {"BrevoFrom": "sender@example.com"},
+		"missing sender": {"BrevoApiKey": "xkeysib-test-key"},
+		"invalid sender": {"BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "invalid"},
+		"invalid key":    {"BrevoApiKey": "key\r\nInjected: value", "BrevoFrom": "sender@example.com"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			settings["EmailProvider"] = "smtp"
+			configureEmailDelivery(t, settings)
+			response := httptest.NewRecorder()
+			context, _ := gin.CreateTestContext(response)
+			context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"EmailProvider","value":"brevo"}`))
+			require.NotPanics(t, func() { UpdateOption(context) }, "invalid activation must fail before accessing storage")
+			assert.Contains(t, response.Body.String(), `"success":false`)
+			assert.Contains(t, response.Body.String(), `"message_key":"Brevo `)
+			assert.Equal(t, "smtp", common.OptionMap["EmailProvider"])
+			assert.NotContains(t, response.Body.String(), "xkeysib-test-key")
+		})
+	}
+}
+
+func TestAPISettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
 	require.NoError(t, err)
 	require.NoError(t, db.AutoMigrate(&model.Option{}))
@@ -216,22 +352,23 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 	t.Cleanup(func() { model.DB, common.RedisEnabled = previousDB, previousRedis })
 
 	tests := []struct {
-		name, provider, key, value string
-		saved                      bool
+		name, key, value, errorPrefix string
+		settings                      map[string]string
+		saved                         bool
 	}{
-		{"active sender the parser rejects", "resend", "ResendFrom", "notify..team@example.com", false},
-		{"active key cleared", "resend", "ResendApiKey", " ", false},
-		{"active sender renamed", "resend", "ResendFrom", `"New API" <notify@example.com>`, true},
-		{"inactive sender saved before its key", "smtp", "ResendFrom", "notify@example.com", true},
+		{"active Resend sender the parser rejects", "ResendFrom", "notify..team@example.com", "Resend", map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"}, false},
+		{"active Resend key cleared", "ResendApiKey", " ", "Resend", map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"}, false},
+		{"active Resend sender renamed", "ResendFrom", `"New API" <notify@example.com>`, "Resend", map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"}, true},
+		{"inactive Resend sender saved before its key", "ResendFrom", "notify@example.com", "Resend", map[string]string{"EmailProvider": "smtp", "ResendApiKey": "", "ResendFrom": "sender@example.com"}, true},
+		{"active Brevo sender the parser rejects", "BrevoFrom", "notify..team@example.com", "Brevo", map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"}, false},
+		{"active Brevo key cleared", "BrevoApiKey", " ", "Brevo", map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"}, false},
+		{"active Brevo sender renamed", "BrevoFrom", `"New API" <notify@example.com>`, "Brevo", map[string]string{"EmailProvider": "brevo", "BrevoApiKey": "xkeysib-test-key", "BrevoFrom": "sender@example.com"}, true},
+		{"inactive Brevo sender saved before its key", "BrevoFrom", "notify@example.com", "Brevo", map[string]string{"EmailProvider": "smtp", "BrevoApiKey": "", "BrevoFrom": "sender@example.com"}, true},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			settings := map[string]string{"EmailProvider": test.provider, "ResendApiKey": "test-key", "ResendFrom": "sender@example.com"}
-			if test.provider == "smtp" {
-				settings["ResendApiKey"] = ""
-			}
-			configureEmailDelivery(t, settings)
-			before := settings[test.key]
+			configureEmailDelivery(t, test.settings)
+			before := test.settings[test.key]
 			body, err := common.Marshal(OptionUpdateRequest{Key: test.key, Value: test.value})
 			require.NoError(t, err)
 			response := httptest.NewRecorder()
@@ -243,7 +380,7 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 				assert.Equal(t, test.value, common.OptionMap[test.key])
 				return
 			}
-			assert.Contains(t, response.Body.String(), `"message_key":"Resend `)
+			assert.Contains(t, response.Body.String(), `"message_key":"`+test.errorPrefix+` `)
 			assert.Equal(t, before, common.OptionMap[test.key])
 		})
 	}
@@ -329,20 +466,27 @@ func TestEmailVerificationRequiresImageCaptchaBeforeDispatch(t *testing.T) {
 }
 
 func TestEmailKeyStatusIsDerivedAndReadOnly(t *testing.T) {
-	configureEmailDelivery(t, map[string]string{"EmailProvider": "smtp", "ResendKeyConfigured": "true"})
+	configureEmailDelivery(t, map[string]string{
+		"EmailProvider":       "smtp",
+		"ResendKeyConfigured": "true",
+		"BrevoKeyConfigured":  "true",
+	})
 	response := httptest.NewRecorder()
 	context, _ := gin.CreateTestContext(response)
 	context.Request = httptest.NewRequest(http.MethodGet, "/api/option/", nil)
 	GetOptions(context)
 	assert.Contains(t, response.Body.String(), `"key":"ResendKeyConfigured","value":"false"`)
+	assert.Contains(t, response.Body.String(), `"key":"BrevoKeyConfigured","value":"false"`)
 	assert.NotContains(t, response.Body.String(), `"value":"true"`)
 
-	response = httptest.NewRecorder()
-	context, _ = gin.CreateTestContext(response)
-	context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"ResendKeyConfigured","value":true}`))
-	UpdateOption(context)
-	assert.Contains(t, response.Body.String(), `"success":false`)
-	assert.Contains(t, response.Body.String(), "read-only")
+	for _, key := range []string{"ResendKeyConfigured", "BrevoKeyConfigured"} {
+		response = httptest.NewRecorder()
+		context, _ = gin.CreateTestContext(response)
+		context.Request = httptest.NewRequest(http.MethodPut, "/api/option/", strings.NewReader(`{"key":"`+key+`","value":true}`))
+		UpdateOption(context)
+		assert.Contains(t, response.Body.String(), `"success":false`)
+		assert.Contains(t, response.Body.String(), "read-only")
+	}
 }
 
 func TestPublicEmailResponsesDoNotWaitForDelivery(t *testing.T) {

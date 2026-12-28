@@ -21,11 +21,15 @@ import * as z from 'zod'
 export const createEmailSchema = (t: (key: string) => string) =>
   z
     .object({
-      EmailProvider: z.enum(['smtp', 'resend']),
+      EmailProvider: z.enum(['smtp', 'resend', 'brevo']),
       ResendApiKey: z.string(),
       ResendKeyConfigured: z.boolean(),
       ResendFrom: z.string(),
       ResendSenderName: z.string(),
+      BrevoApiKey: z.string(),
+      BrevoKeyConfigured: z.boolean(),
+      BrevoFrom: z.string(),
+      BrevoSenderName: z.string(),
       SMTPServer: z.string(),
       SMTPPort: z.string(),
       SMTPAccount: z.string(),
@@ -72,6 +76,34 @@ export const createEmailSchema = (t: (key: string) => string) =>
         }
         return
       }
+      if (values.EmailProvider === 'brevo') {
+        if (!values.BrevoKeyConfigured && !values.BrevoApiKey.trim()) {
+          context.addIssue({
+            code: 'custom',
+            path: ['BrevoApiKey'],
+            message: t('Configure a Brevo API key before enabling Brevo'),
+          })
+        }
+        const from = values.BrevoFrom.trim()
+        if (!/^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/.test(from)) {
+          context.addIssue({
+            code: 'custom',
+            path: ['BrevoFrom'],
+            message: t('Enter a valid sender email address'),
+          })
+        }
+        const name = values.BrevoSenderName
+        if (/[\r\n]/.test(name) || name.includes('\0')) {
+          context.addIssue({
+            code: 'custom',
+            path: ['BrevoSenderName'],
+            message: t(
+              'Sender name must not contain line breaks or null characters'
+            ),
+          })
+        }
+        return
+      }
       const port = values.SMTPPort.trim()
       if (
         port &&
@@ -95,13 +127,13 @@ export const createEmailSchema = (t: (key: string) => string) =>
 
 export type EmailFormValues = z.infer<ReturnType<typeof createEmailSchema>>
 
-// Keep the existing ResendFrom option/API contract while editing its two parts.
-export function parseResendSender(value: string) {
+// Keep combined sender options as one API value while editing their two parts.
+export function parseEmailSender(value: string) {
   const named = value.trim().match(/^(.*?)\s*<([^<>]+)>$/)
-  if (!named) return { ResendFrom: value.trim(), ResendSenderName: '' }
+  if (!named) return { address: value.trim(), name: '' }
   let name = named[1].trim()
   if (name.startsWith('"') && name.endsWith('"')) {
     name = name.slice(1, -1).replaceAll(/\\(.)/g, '$1')
   }
-  return { ResendFrom: named[2].trim(), ResendSenderName: name }
+  return { address: named[2].trim(), name }
 }

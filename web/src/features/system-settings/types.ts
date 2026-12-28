@@ -366,10 +366,13 @@ export type OperationsSettings = {
   SelfUseModeEnabled: boolean
   QuotaRemindEnabled: boolean
   QuotaRemindThreshold: string
-  EmailProvider: 'smtp' | 'resend'
+  EmailProvider: 'smtp' | 'resend' | 'brevo'
   ResendApiKey: string
   ResendKeyConfigured: boolean
   ResendFrom: string
+  BrevoApiKey: string
+  BrevoKeyConfigured: boolean
+  BrevoFrom: string
   SMTPServer: string
   SMTPPort: string
   SMTPAccount: string

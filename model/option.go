@@ -69,6 +69,8 @@ func InitOptionMap() {
 	common.OptionMap["EmailProvider"] = "smtp"
 	common.OptionMap["ResendApiKey"] = ""
 	common.OptionMap["ResendFrom"] = ""
+	common.OptionMap["BrevoApiKey"] = ""
+	common.OptionMap["BrevoFrom"] = ""
 	common.OptionMap["SMTPFrom"] = ""
 	common.OptionMap["SMTPPort"] = strconv.Itoa(common.SMTPPort)
 	common.OptionMap["SMTPAccount"] = ""
@@ -250,26 +252,34 @@ func validateOptionValue(key string, value string) error {
 	if err := operation_setting.ValidateModelSquareOption(key, value); err != nil {
 		return err
 	}
-	if key == "EmailProvider" || key == "ResendApiKey" || key == "ResendFrom" {
-		if key == "EmailProvider" && value != "smtp" && value != "resend" {
-			return common.NewMessage("Email sending method must be SMTP or Resend")
+	if key == "EmailProvider" || key == "ResendApiKey" || key == "ResendFrom" || key == "BrevoApiKey" || key == "BrevoFrom" {
+		if key == "EmailProvider" && value != "smtp" && value != "resend" && value != "brevo" {
+			return common.NewMessage("Email sending method must be SMTP, Resend, or Brevo")
 		}
 		common.OptionMapRWMutex.RLock()
 		settings := map[string]string{
 			"EmailProvider": common.OptionMap["EmailProvider"],
 			"ResendApiKey":  common.OptionMap["ResendApiKey"],
 			"ResendFrom":    common.OptionMap["ResendFrom"],
+			"BrevoApiKey":   common.OptionMap["BrevoApiKey"],
+			"BrevoFrom":     common.OptionMap["BrevoFrom"],
 		}
 		common.OptionMapRWMutex.RUnlock()
 		settings[key] = value
-		// While Resend is the active method, a change must keep settings it can
-		// send with. Inactive drafts are checked when Resend is turned on.
-		if settings["EmailProvider"] == "resend" {
+		// While an API provider is active, a change must keep settings it can
+		// send with. Inactive drafts are checked when that provider is turned on.
+		switch settings["EmailProvider"] {
+		case "resend":
 			return common.ValidateResendConfiguration(settings["ResendApiKey"], settings["ResendFrom"])
+		case "brevo":
+			return common.ValidateBrevoConfiguration(settings["BrevoApiKey"], settings["BrevoFrom"])
 		}
 	}
 	if key == "ResendKeyConfigured" {
 		return common.NewMessage("Resend key configuration status is read-only")
+	}
+	if key == "BrevoKeyConfigured" {
+		return common.NewMessage("Brevo key configuration status is read-only")
 	}
 	if key == operation_setting.ToolPriceOptionKey {
 		return operation_setting.ValidateToolPricesJSON(value)

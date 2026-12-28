@@ -36,6 +36,9 @@ const defaults: EmailValues = {
   ResendApiKey: '',
   ResendKeyConfigured: true,
   ResendFrom: 'notify@example.com',
+  BrevoApiKey: '',
+  BrevoKeyConfigured: true,
+  BrevoFrom: 'notify@example.com',
   SMTPServer: 'smtp.example.com',
   SMTPPort: '587',
   SMTPAccount: 'sender@example.com',
@@ -106,6 +109,19 @@ describe('email delivery settings', () => {
     expect(request).not.toHaveBeenCalled()
   })
 
+  it('requires a key before first activating Brevo and does not disable SMTP', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = renderEmail({ BrevoKeyConfigured: false })
+    await user.click(screen.getByRole('radio', { name: 'Brevo API' }))
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    expect(
+      await screen.findByText('Configure a Brevo API key before enabling Brevo')
+    ).toBeVisible()
+    expect(request).not.toHaveBeenCalled()
+  })
+
   it('selects only one provider, hides inactive fields and retains SMTP drafts when switching back', async () => {
     const request = vi
       .spyOn(api, 'put')
@@ -162,6 +178,36 @@ describe('email delivery settings', () => {
     )
   })
 
+  it('saves Brevo credentials before activating it and ignores invalid inactive SMTP fields', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = renderEmail({
+      BrevoKeyConfigured: false,
+      SMTPPort: 'invalid',
+      SMTPFrom: 'invalid',
+    })
+    await user.click(screen.getByRole('radio', { name: 'Brevo API' }))
+    const from = screen.getByRole('textbox', { name: 'Sender email address' })
+    await user.clear(from)
+    await user.type(from, 'mail@example.com')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Sender name' }),
+      'Test Mail'
+    )
+    await user.type(screen.getByLabelText('Brevo API key'), 'xkeysib-test-key')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(3))
+    expect(request.mock.calls.map((call) => call[1])).toEqual([
+      { key: 'BrevoFrom', value: '"Test Mail" <mail@example.com>' },
+      { key: 'BrevoApiKey', value: 'xkeysib-test-key' },
+      { key: 'EmailProvider', value: 'brevo' },
+    ])
+    await waitFor(() =>
+      expect(screen.getByLabelText('Brevo API key')).toHaveValue('')
+    )
+  })
+
   it('keeps a saved Resend key when its input is blank', async () => {
     const request = vi
       .spyOn(api, 'put')
@@ -174,6 +220,22 @@ describe('email delivery settings', () => {
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
     expect(request).toHaveBeenCalledWith('/api/option/', {
       key: 'ResendFrom',
+      value: 'changed@example.com',
+    })
+  })
+
+  it('keeps a saved Brevo key when its input is blank', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = renderEmail({ EmailProvider: 'brevo' })
+    const from = screen.getByRole('textbox', { name: 'Sender email address' })
+    await user.clear(from)
+    await user.type(from, 'changed@example.com')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(request).toHaveBeenCalledWith('/api/option/', {
+      key: 'BrevoFrom',
       value: 'changed@example.com',
     })
   })
@@ -200,11 +262,47 @@ describe('email delivery settings', () => {
     )
   })
 
+  it('retains Brevo sender drafts when switching providers', async () => {
+    const user = renderEmail({ EmailProvider: 'brevo' })
+    const from = screen.getByRole('textbox', { name: 'Sender email address' })
+    await user.clear(from)
+    await user.type(from, 'notify@another.example')
+    await user.type(
+      screen.getByRole('textbox', { name: 'Sender name' }),
+      'Brevo Notifications'
+    )
+    await user.click(screen.getByRole('radio', { name: 'SMTP' }))
+    expect(
+      screen.queryByRole('textbox', { name: 'Sender name' })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Brevo API' }))
+    expect(
+      screen.getByRole('textbox', { name: 'Sender email address' })
+    ).toHaveValue('notify@another.example')
+    expect(screen.getByRole('textbox', { name: 'Sender name' })).toHaveValue(
+      'Brevo Notifications'
+    )
+  })
+
   it('switches back to SMTP without clearing or updating Resend credentials', async () => {
     const request = vi
       .spyOn(api, 'put')
       .mockResolvedValue({ data: { success: true } })
     const user = renderEmail({ EmailProvider: 'resend' })
+    await user.click(screen.getByRole('radio', { name: 'SMTP' }))
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(request).toHaveBeenCalledWith('/api/option/', {
+      key: 'EmailProvider',
+      value: 'smtp',
+    })
+  })
+
+  it('switches back to SMTP without clearing or updating Brevo credentials', async () => {
+    const request = vi
+      .spyOn(api, 'put')
+      .mockResolvedValue({ data: { success: true } })
+    const user = renderEmail({ EmailProvider: 'brevo' })
     await user.click(screen.getByRole('radio', { name: 'SMTP' }))
     await user.click(screen.getByRole('button', { name: 'Save Changes' }))
     await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
@@ -231,6 +329,23 @@ describe('email delivery settings', () => {
     ])
   })
 
+  it('does not activate Brevo if saving its credential fails', async () => {
+    const request = vi.spyOn(api, 'put').mockResolvedValue({
+      data: { success: false, message: 'Credential save rejected' },
+    })
+    const user = renderEmail()
+    await user.click(screen.getByRole('radio', { name: 'Brevo API' }))
+    await user.type(screen.getByLabelText('Brevo API key'), 'xkeysib-test-key')
+    await user.click(screen.getByRole('button', { name: 'Save Changes' }))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Save Changes' })).toBeEnabled()
+    )
+    expect(request.mock.calls.map((call) => call[1])).toEqual([
+      { key: 'BrevoApiKey', value: 'xkeysib-test-key' },
+    ])
+  })
+
   it('rejects an empty Resend sender without submitting settings', async () => {
     const request = vi
       .spyOn(api, 'put')
@@ -251,6 +366,9 @@ describe('email delivery settings', () => {
     expect(
       screen.getByRole('textbox', { name: 'Sender email address' })
     ).toBeVisible()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'Brevo API' })).toBeChecked()
+    expect(screen.getByLabelText('Brevo API key')).toBeVisible()
   })
 
   it('loads a legacy named sender into two fields without changing saved settings', async () => {
@@ -333,11 +451,27 @@ describe('email delivery settings', () => {
       ...defaults,
       EmailProvider: 'resend',
       ResendSenderName: 'New API\r\nBcc: other@example.com',
+      BrevoSenderName: '',
     })
     expect(parsed.success).toBe(false)
     if (!parsed.success) {
       expect(parsed.error.issues).toEqual([
         expect.objectContaining({ path: ['ResendSenderName'] }),
+      ])
+    }
+  })
+
+  it('rejects line breaks in a Brevo sender name', () => {
+    const parsed = createEmailSchema((key) => key).safeParse({
+      ...defaults,
+      EmailProvider: 'brevo',
+      ResendSenderName: '',
+      BrevoSenderName: 'New API\r\nBcc: other@example.com',
+    })
+    expect(parsed.success).toBe(false)
+    if (!parsed.success) {
+      expect(parsed.error.issues).toEqual([
+        expect.objectContaining({ path: ['BrevoSenderName'] }),
       ])
     }
   })

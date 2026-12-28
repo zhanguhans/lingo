@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-var resendEmailClient = &http.Client{
+var emailAPIClient = &http.Client{
 	Timeout: 20 * time.Second,
 	CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 		return http.ErrUseLastResponse
@@ -71,7 +71,7 @@ func sendResendEmail(apiKey, from, systemName, subject, receiver, content string
 	}
 	req.Header.Set("Authorization", "Bearer "+apiKey)
 	req.Header.Set("Content-Type", "application/json")
-	resp, err := resendEmailClient.Do(req)
+	resp, err := emailAPIClient.Do(req)
 	if err != nil {
 		SysError(LogText("Resend request failed: error=%q", err))
 		return NewMessage("Resend request failed")

@@ -90,6 +90,8 @@ func SendEmail(subject string, receiver string, content string) error {
 	provider := OptionMap["EmailProvider"]
 	resendKey := OptionMap["ResendApiKey"]
 	resendFrom := OptionMap["ResendFrom"]
+	brevoKey := OptionMap["BrevoApiKey"]
+	brevoFrom := OptionMap["BrevoFrom"]
 	systemName := SystemName
 	OptionMapRWMutex.RUnlock()
 	// One selector controls delivery. Never fall back to a second provider:
@@ -97,9 +99,11 @@ func SendEmail(subject string, receiver string, content string) error {
 	switch provider {
 	case "resend":
 		return sendResendEmail(resendKey, resendFrom, systemName, subject, receiver, content)
+	case "brevo":
+		return sendBrevoEmail(brevoKey, brevoFrom, systemName, subject, receiver, content)
 	case "", "smtp": // Preserve existing installations without a selector.
 	default:
-		return NewMessage("Email sending method must be SMTP or Resend")
+		return NewMessage("Email sending method must be SMTP, Resend, or Brevo")
 	}
 	settings := smtpSettingsSnapshot()
 	if settings.from == "" { // for compatibility

@@ -52,12 +52,12 @@ import { useResetForm } from '../hooks/use-reset-form'
 import { useUpdateOption } from '../hooks/use-update-option'
 import {
   createEmailSchema,
-  parseResendSender,
+  parseEmailSender,
   type EmailFormValues,
 } from './email-settings-schema'
 
 type EmailSettingsSectionProps = {
-  defaultValues: Omit<EmailFormValues, 'ResendSenderName'>
+  defaultValues: Omit<EmailFormValues, 'ResendSenderName' | 'BrevoSenderName'>
 }
 
 type SmtpSecurityMode = 'none' | 'ssl_tls' | 'starttls'
@@ -71,22 +71,34 @@ function getSmtpSecurityMode(values: {
   return 'none'
 }
 
+function formatEmailSender(address: string, name: string) {
+  if (!name) return address
+  // Quote display names so commas, quotes and angle brackets stay text,
+  // not mailbox syntax. The server also validates the combined address.
+  const escapedName = name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
+  return `"${escapedName}" <${address}>`
+}
+
 export function EmailSettingsSection({
   defaultValues,
 }: EmailSettingsSectionProps) {
   const { t } = useTranslation()
   const updateOption = useUpdateOption()
   const emailSchema = createEmailSchema(t)
-  const initialValues = useMemo(
-    () => ({
+  const initialValues = useMemo(() => {
+    const resendSender = parseEmailSender(defaultValues.ResendFrom)
+    const brevoSender = parseEmailSender(defaultValues.BrevoFrom)
+    return {
       ...defaultValues,
-      ...parseResendSender(defaultValues.ResendFrom),
+      ResendFrom: resendSender.address,
+      ResendSenderName: resendSender.name,
+      BrevoFrom: brevoSender.address,
+      BrevoSenderName: brevoSender.name,
       QuotaRemindThreshold: String(
         quotaUnitsToDollars(Number(defaultValues.QuotaRemindThreshold) || 0)
       ),
-    }),
-    [defaultValues]
-  )
+    }
+  }, [defaultValues])
 
   const form = useForm<EmailFormValues>({
     resolver: zodResolver(emailSchema),
@@ -141,14 +153,27 @@ export function EmailSettingsSection({
         from !== initialValues.ResendFrom ||
         name !== initialValues.ResendSenderName
       ) {
-        // Quote display names so commas, quotes and angle brackets stay text,
-        // not mailbox syntax. The server also validates the combined address.
-        const escapedName = name.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-        const sender = name ? `"${escapedName}" <${from}>` : from
-        updates.push({ key: 'ResendFrom', value: sender })
+        updates.push({
+          key: 'ResendFrom',
+          value: formatEmailSender(from, name),
+        })
       }
       const key = values.ResendApiKey.trim()
       if (key) updates.push({ key: 'ResendApiKey', value: key })
+    } else if (values.EmailProvider === 'brevo') {
+      const from = values.BrevoFrom.trim()
+      const name = values.BrevoSenderName.trim()
+      if (
+        from !== initialValues.BrevoFrom ||
+        name !== initialValues.BrevoSenderName
+      ) {
+        updates.push({
+          key: 'BrevoFrom',
+          value: formatEmailSender(from, name),
+        })
+      }
+      const key = values.BrevoApiKey.trim()
+      if (key) updates.push({ key: 'BrevoApiKey', value: key })
     } else {
       if (sanitized.SMTPServer !== initial.SMTPServer) {
         updates.push({ key: 'SMTPServer', value: sanitized.SMTPServer })
@@ -226,8 +251,12 @@ export function EmailSettingsSection({
         if (update.key === 'ResendApiKey') {
           form.setValue('ResendKeyConfigured', true)
         }
+        if (update.key === 'BrevoApiKey') {
+          form.setValue('BrevoKeyConfigured', true)
+        }
       }
       form.setValue('ResendApiKey', '')
+      form.setValue('BrevoApiKey', '')
     } catch (error) {
       handleServerError(error)
     }
@@ -252,7 +281,7 @@ export function EmailSettingsSection({
                     value={field.value}
                     onValueChange={field.onChange}
                     disabled={isSaving}
-                    className='grid-cols-1 gap-3 sm:grid-cols-2'
+                    className='grid-cols-1 gap-3 sm:grid-cols-3'
                   >
                     <Label
                       className='flex cursor-pointer items-center gap-3 rounded-lg border p-4'
@@ -271,6 +300,13 @@ export function EmailSettingsSection({
                       />
                       Resend API
                     </Label>
+                    <Label
+                      className='flex cursor-pointer items-center gap-3 rounded-lg border p-4'
+                      htmlFor='email-provider-brevo'
+                    >
+                      <RadioGroupItem value='brevo' id='email-provider-brevo' />
+                      Brevo API
+                    </Label>
                   </RadioGroup>
                 </FormControl>
                 <FormDescription>
@@ -282,7 +318,7 @@ export function EmailSettingsSection({
               </FormItem>
             )}
           />
-          {provider === 'resend' ? (
+          {provider === 'resend' && (
             <>
               <FormField
                 control={form.control}
@@ -351,7 +387,78 @@ export function EmailSettingsSection({
                 )}
               />
             </>
-          ) : (
+          )}
+          {provider === 'brevo' && (
+            <>
+              <FormField
+                control={form.control}
+                name='BrevoFrom'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Sender email address')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        autoComplete='off'
+                        disabled={isSaving}
+                        type='email'
+                        placeholder='noreply@example.com'
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t('The sender email must be verified in Brevo')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name='BrevoSenderName'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Sender name')}</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        autoComplete='off'
+                        disabled={isSaving}
+                        placeholder='New API'
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t(
+                        'The name recipients see. Leave blank to use the site name.'
+                      )}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name='BrevoApiKey'
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>{t('Brevo API key')}</FormLabel>
+                    <FormControl>
+                      <PasswordInput
+                        {...field}
+                        autoComplete='new-password'
+                        disabled={isSaving}
+                        placeholder={t('Enter new token to update')}
+                      />
+                    </FormControl>
+                    <FormDescription>
+                      {t('Leave blank to keep the existing key')}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </>
+          )}
+          {provider === 'smtp' && (
             <>
               <FormField
                 control={form.control}
