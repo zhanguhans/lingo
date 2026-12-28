@@ -1,0 +1,32 @@
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 64 64"
+  role="img"
+  aria-labelledby="title desc"
+>
+  <title id="title">Lingo</title>
+  <desc id="desc">A rounded blue mark with a flowing letter L and a bright node</desc>
+  <defs>
+    <linearGradient
+      id="lingo-gradient"
+      x1="8"
+      y1="6"
+      x2="56"
+      y2="58"
+      gradientUnits="userSpaceOnUse"
+    >
+      <stop stop-color="#0b3b70" />
+      <stop offset="1" stop-color="#0aa6b7" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="17" fill="url(#lingo-gradient)" />
+  <path
+    d="M20 16.5v25A6.5 6.5 0 0 0 26.5 48H45"
+    fill="none"
+    stroke="#fff"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    stroke-width="7"
+  />
+  <circle cx="44" cy="20" r="5.5" fill="#99f6e4" />
+</svg>

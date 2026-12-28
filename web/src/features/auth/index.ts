@@ -46,6 +46,7 @@ export type {
   RegisterPayload,
   PasswordResetPayload,
   EmailVerificationPayload,
+  ImageVerificationCaptcha,
   BindEmailPayload,
   ApiResponse,
   SystemStatus,
@@ -102,12 +103,14 @@ export { useTurnstile } from './hooks/use-turnstile'
 export { useOAuthLogin } from './hooks/use-oauth-login'
 export { useAuthRedirect } from './hooks/use-auth-redirect'
 export { useEmailVerification } from './hooks/use-email-verification'
+export { useImageCaptcha } from './hooks/use-image-captcha'
 
 // ============================================================================
 // Components
 // ============================================================================
 
 export { AuthLayout } from './auth-layout'
+export { ImageCaptcha } from './components/image-captcha'
 export { OAuthProviders } from './components/oauth-providers'
 export { TermsFooter } from './components/terms-footer'
 export { LegalConsent } from './components/legal-consent'

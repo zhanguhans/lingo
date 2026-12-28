@@ -20,9 +20,23 @@ import { describe, expect, test } from 'vitest'
 
 import type { AuthUser } from '@/stores/auth-store'
 
-import { getSavedLanguage, sanitizeAuthRedirect } from './auth-redirect'
+import {
+  getAuthLandingPath,
+  getSavedLanguage,
+  sanitizeAuthRedirect,
+} from './auth-redirect'
 
 const origin = 'https://dashboard.example.com'
+
+describe('authentication landing path', () => {
+  test('sends authenticated users to the dashboard', () => {
+    expect(getAuthLandingPath(true)).toBe('/dashboard')
+  })
+
+  test('sends anonymous visitors to sign in', () => {
+    expect(getAuthLandingPath(false)).toBe('/sign-in')
+  })
+})
 
 describe('authentication redirect validation', () => {
   test('preserves safe internal paths, search parameters, and fragments', () => {

@@ -34,11 +34,13 @@ import { getAffiliateCode } from './lib/storage'
 import type { TelegramAuthorization } from './lib/telegram-login'
 import type { VerificationOperation } from './secure-verification/types'
 import type {
+  ImageVerificationCaptcha,
   LoginPayload,
   LoginResponse,
   Login2FAResponse,
   TwoFAPayload,
   RegisterPayload,
+  EmailVerificationPayload,
   ApiResponse,
 } from './types'
 
@@ -256,11 +258,21 @@ export async function register(payload: RegisterPayload): Promise<ApiResponse> {
 
 // Send email verification code
 export async function sendEmailVerification(
-  email: string,
-  turnstile?: string
+  payload: EmailVerificationPayload
 ): Promise<ApiResponse> {
-  const res = await api.get('/api/verification', {
-    params: { email, turnstile },
+  const { turnstile, ...body } = payload
+  const res = await api.post('/api/verification', body, {
+    params: { turnstile },
+  })
+  return res.data
+}
+
+export async function getEmailVerificationCaptcha(): Promise<
+  ApiResponse<ImageVerificationCaptcha>
+> {
+  const res = await api.get('/api/verification/captcha', {
+    disableDuplicate: true,
+    skipErrorHandler: true,
   })
   return res.data
 }

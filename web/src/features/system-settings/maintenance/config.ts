@@ -16,20 +16,17 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import {
+  DEFAULT_HEADER_NAV_MODULES,
+  type HeaderNavModules,
+} from '@/lib/nav-modules'
+
 export type HeaderNavAccessConfig = {
   enabled: boolean
   requireAuth: boolean
 }
 
-export type HeaderNavModulesConfig = {
-  home: boolean
-  console: boolean
-  pricing: HeaderNavAccessConfig
-  rankings: HeaderNavAccessConfig
-  docs: boolean
-  about: boolean
-  [key: string]: boolean | HeaderNavAccessConfig
-}
+export type HeaderNavModulesConfig = HeaderNavModules
 
 export type SidebarSectionConfig = {
   enabled: boolean
@@ -39,18 +36,9 @@ export type SidebarSectionConfig = {
 export type SidebarModulesAdminConfig = Record<string, SidebarSectionConfig>
 
 export const HEADER_NAV_DEFAULT: HeaderNavModulesConfig = {
-  home: true,
-  console: true,
-  pricing: {
-    enabled: true,
-    requireAuth: false,
-  },
-  rankings: {
-    enabled: true,
-    requireAuth: false,
-  },
-  docs: true,
-  about: true,
+  ...DEFAULT_HEADER_NAV_MODULES,
+  pricing: { ...DEFAULT_HEADER_NAV_MODULES.pricing },
+  rankings: { ...DEFAULT_HEADER_NAV_MODULES.rankings },
 }
 
 export const SIDEBAR_MODULES_DEFAULT: SidebarModulesAdminConfig = {

@@ -252,6 +252,35 @@ func dispatchAccountEmail(c *gin.Context, email string, deliver func(email, lang
 	c.JSON(http.StatusOK, gin.H{"success": true, "message": ""})
 }
 
+type EmailVerificationRequest struct {
+	Email       string `json:"email"`
+	CaptchaID   string `json:"captcha_id"`
+	CaptchaCode string `json:"captcha_code"`
+}
+
+// Keep the captcha consumer replaceable inside controller-package tests that
+// exercise email delivery rather than the captcha implementation.
+var consumeEmailVerificationCaptcha = common.ConsumeImageCaptcha
+
+func GetEmailVerificationCaptcha(c *gin.Context) {
+	requireEmail, err := passwordRegistrationPolicy()
+	if err != nil {
+		common.ApiError(c, err)
+		return
+	}
+	if !requireEmail {
+		common.ApiErrorT(c, "Email verification for registration is disabled")
+		return
+	}
+	challenge, err := common.NewImageCaptcha()
+	if err != nil {
+		common.SysError(common.LogText("Failed to generate image verification code"))
+		common.ApiErrorT(c, "Please try again later.")
+		return
+	}
+	common.ApiSuccess(c, challenge)
+}
+
 func SendEmailVerification(c *gin.Context) {
 	requireEmail, err := passwordRegistrationPolicy()
 	if err != nil {
@@ -262,9 +291,18 @@ func SendEmailVerification(c *gin.Context) {
 		common.ApiErrorT(c, "Email verification for registration is disabled")
 		return
 	}
-	email, err := service.ValidateAccountEmail(c.Query("email"))
+	var request EmailVerificationRequest
+	if err := common.DecodeJson(c.Request.Body, &request); err != nil {
+		common.ApiErrorT(c, "Invalid parameters")
+		return
+	}
+	email, err := service.ValidateAccountEmail(request.Email)
 	if err != nil {
 		writeSecurityOperationError(c, err)
+		return
+	}
+	if !consumeEmailVerificationCaptcha(request.CaptchaID, request.CaptchaCode) {
+		common.ApiErrorT(c, "Image verification code is incorrect or has expired")
 		return
 	}
 	dispatchAccountEmail(c, email, deliverRegistrationEmail)
@@ -286,13 +324,20 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 	common.OptionMapRWMutex.RLock()
 	systemName := map[string]any{"SystemName": common.SystemName}
 	common.OptionMapRWMutex.RUnlock()
-	code := common.GenerateVerificationCode(6)
+	code, err := common.GenerateNumericVerificationCode(6)
+	if err != nil {
+		common.SysError(common.LogText("Registration verification code generation failed (request %s)", requestID))
+		return
+	}
 	subject := i18n.Translate(lang, i18n.MsgEmailVerificationSubject, systemName)
 	content := fmt.Sprintf("<p>%s</p><p>%s</p><p>%s</p>",
 		i18n.Translate(lang, i18n.MsgEmailVerificationGreeting, systemName),
 		i18n.Translate(lang, i18n.MsgEmailVerificationCode, map[string]any{"Code": code}),
 		i18n.Translate(lang, i18n.MsgEmailVerificationValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
-	common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose)
+	if err := common.RegisterVerificationCodeWithKey(email, code, common.EmailVerificationPurpose); err != nil {
+		common.SysError(common.LogText("Registration verification code storage failed (request %s)", requestID))
+		return
+	}
 	if err := common.SendEmail(subject, email, content); err != nil {
 		// A later delivery may already have replaced this code.
 		common.ConsumeCodeWithKey(email, code, common.EmailVerificationPurpose)
@@ -344,7 +389,10 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 		i18n.Translate(lang, i18n.MsgEmailPasswordResetLinkFallback, linkParams),
 		i18n.Translate(lang, i18n.MsgEmailPasswordResetValidity, map[string]any{"Minutes": common.VerificationValidMinutes}))
 	// Keep the mailbox spelling on file for delivery, including legacy mixed-case local parts.
-	common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
+	if err := common.RegisterVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose); err != nil {
+		common.SysError(common.LogText("Password reset token storage failed (request %s)", requestID))
+		return
+	}
 	if err := common.SendEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
 		common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
 		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %T)", requestID, err))

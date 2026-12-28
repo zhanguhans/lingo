@@ -52,7 +52,14 @@ export interface PasswordResetPayload {
 
 export interface EmailVerificationPayload {
   email: string
+  captcha_id: string
+  captcha_code: string
   turnstile?: string
+}
+
+export interface ImageVerificationCaptcha {
+  captcha_id: string
+  image: string
 }
 
 export interface BindEmailPayload {

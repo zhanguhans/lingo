@@ -44,11 +44,13 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { register, wechatLoginByCode } from '@/features/auth/api'
+import { ImageCaptcha } from '@/features/auth/components/image-captcha'
 import { LegalConsent } from '@/features/auth/components/legal-consent'
 import { OAuthProviders } from '@/features/auth/components/oauth-providers'
 import { registerFormSchema } from '@/features/auth/constants'
 import { useAuthRedirect } from '@/features/auth/hooks/use-auth-redirect'
 import { useEmailVerification } from '@/features/auth/hooks/use-email-verification'
+import { useImageCaptcha } from '@/features/auth/hooks/use-image-captcha'
 import { useTurnstile } from '@/features/auth/hooks/use-turnstile'
 import {
   getAffiliateCode,
@@ -67,6 +69,7 @@ export function SignUpForm({
   const { t } = useTranslation()
   const [isLoading, setIsLoading] = useState(false)
   const [verificationCode, setVerificationCode] = useState('')
+  const [imageCaptchaCode, setImageCaptchaCode] = useState('')
   const [agreedToLegal, setAgreedToLegal] = useState(false)
   const [wechatCode, setWeChatCode] = useState('')
   const [isWeChatDialogOpen, setIsWeChatDialogOpen] = useState(false)
@@ -104,7 +107,7 @@ export function SignUpForm({
     name: 'confirmPassword',
   })
 
-  const emailValue = form.watch('email')
+  const emailValue = useWatch({ control: form.control, name: 'email' })
   const registrationEnabled =
     status?.register_enabled ?? status?.data?.register_enabled ?? true
   const passwordRegisterEnabled =
@@ -113,9 +116,11 @@ export function SignUpForm({
     true
   const emailVerificationRequired =
     status?.email_verification ?? status?.data?.email_verification ?? false
+  const imageCaptcha = useImageCaptcha(emailVerificationRequired)
   const hasUserAgreement = Boolean(status?.user_agreement_enabled)
   const hasPrivacyPolicy = Boolean(status?.privacy_policy_enabled)
   const requiresLegalConsent = hasUserAgreement || hasPrivacyPolicy
+  const hasLegalConsent = !requiresLegalConsent || agreedToLegal
   const oauthRegisterEnabled =
     status?.oauth_register_enabled ??
     status?.data?.oauth_register_enabled ??
@@ -137,14 +142,6 @@ export function SignUpForm({
   }, [status])
 
   useEffect(() => {
-    if (requiresLegalConsent) {
-      setAgreedToLegal(false)
-    } else {
-      setAgreedToLegal(true)
-    }
-  }, [requiresLegalConsent])
-
-  useEffect(() => {
     const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
     if (aff) {
       saveAffiliateCode(aff)
@@ -160,7 +157,7 @@ export function SignUpForm({
     ) {
       return
     }
-    if (requiresLegalConsent && !agreedToLegal) {
+    if (!hasLegalConsent) {
       toast.error(legalConsentErrorMessage)
       return
     }
@@ -207,7 +204,7 @@ export function SignUpForm({
   }
 
   const handleOpenWeChatDialog = () => {
-    if (requiresLegalConsent && !agreedToLegal) {
+    if (!hasLegalConsent) {
       toast.error(legalConsentErrorMessage)
       return
     }
@@ -266,6 +263,15 @@ export function SignUpForm({
     })
   } else if (isSendingCode) {
     verificationCodeAction = <Loader2 className='h-4 w-4 animate-spin' />
+  }
+
+  const handleSendVerificationCode = async () => {
+    const captchaID = imageCaptcha.challenge?.captcha_id ?? ''
+    await sendCode(emailValue || '', captchaID, imageCaptchaCode)
+    if (captchaID) {
+      setImageCaptchaCode('')
+      await imageCaptcha.refresh()
+    }
   }
 
   let passwordFields: ReactNode
@@ -359,13 +365,31 @@ export function SignUpForm({
               )}
             />
 
+            <ImageCaptcha
+              image={imageCaptcha.challenge?.image}
+              value={imageCaptchaCode}
+              onChange={setImageCaptchaCode}
+              onRefresh={() => void imageCaptcha.refresh()}
+              isLoading={imageCaptcha.isLoading}
+              hasError={imageCaptcha.hasError}
+              disabled={isLoading || isSendingCode}
+            />
+
             {/* Verification Code Field */}
             <div className='flex items-end gap-2'>
               <div className='flex-1'>
                 <Input
                   placeholder={t('Verification code')}
+                  aria-label={t('Verification code')}
                   value={verificationCode}
-                  onChange={(e) => setVerificationCode(e.target.value)}
+                  onChange={(e) =>
+                    setVerificationCode(
+                      e.target.value.replaceAll(/\D/g, '').slice(0, 6)
+                    )
+                  }
+                  inputMode='numeric'
+                  autoComplete='one-time-code'
+                  maxLength={6}
                 />
               </div>
               <Button
@@ -376,9 +400,12 @@ export function SignUpForm({
                   isSendingCode ||
                   isActive ||
                   !emailValue ||
+                  !imageCaptcha.challenge ||
+                  imageCaptcha.isLoading ||
+                  !imageCaptchaCode.trim() ||
                   !turnstileReady
                 }
-                onClick={() => void sendCode(emailValue || '')}
+                onClick={() => void handleSendVerificationCode()}
               >
                 {verificationCodeAction}
               </Button>
@@ -416,7 +443,7 @@ export function SignUpForm({
         {passwordFields}
         <LegalConsent
           status={status}
-          checked={agreedToLegal}
+          checked={hasLegalConsent}
           onCheckedChange={setAgreedToLegal}
           className='mt-1'
         />
@@ -427,10 +454,7 @@ export function SignUpForm({
             type='submit'
             className='mt-2 w-full justify-center gap-2'
             disabled={
-              isLoading ||
-              isSendingCode ||
-              (requiresLegalConsent && !agreedToLegal) ||
-              !turnstileReady
+              isLoading || isSendingCode || !hasLegalConsent || !turnstileReady
             }
           >
             {isLoading ? <Loader2 className='h-4 w-4 animate-spin' /> : null}
@@ -441,7 +465,7 @@ export function SignUpForm({
         {oauthRegisterEnabled && (
           <OAuthProviders
             status={status}
-            disabled={isLoading || (requiresLegalConsent && !agreedToLegal)}
+            disabled={isLoading || !hasLegalConsent}
             onWeChatLogin={hasWeChatLogin ? handleOpenWeChatDialog : undefined}
             isWeChatLoading={isWeChatSubmitting}
             className='pt-2'
@@ -475,9 +499,7 @@ export function SignUpForm({
                 type='button'
                 onClick={handleWeChatLogin}
                 disabled={
-                  isWeChatSubmitting ||
-                  !wechatCode.trim() ||
-                  (requiresLegalConsent && !agreedToLegal)
+                  isWeChatSubmitting || !wechatCode.trim() || !hasLegalConsent
                 }
                 className='gap-2'
               >

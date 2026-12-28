@@ -223,6 +223,7 @@ func LoadOptionsFromDatabase() error {
 		}
 	}
 	applyPasskeyDomainOptions(passkeyOptions)
+	common.ApplySiteIdentityOverrides()
 	return nil
 }
 
@@ -395,6 +396,12 @@ func updateOptionMap(key string, value string) (err error) {
 	}
 	common.OptionMapRWMutex.Lock()
 	defer common.OptionMapRWMutex.Unlock()
+	if key == "SystemName" && common.HasSiteNameOverride() {
+		return nil
+	}
+	if key == "Logo" && common.HasSiteLogoOverride() {
+		return nil
+	}
 	common.OptionMap[key] = value
 
 	// 检查是否是模型配置 - 使用更规范的方式处理

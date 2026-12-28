@@ -25,6 +25,7 @@ import { useStatus } from '@/hooks/use-status'
 import { api } from '@/lib/api'
 import {
   getModuleAccessForGuard,
+  parseHeaderNavModulesFromStatus,
   type HeaderNavModule,
 } from '@/lib/nav-modules'
 import {
@@ -90,6 +91,17 @@ afterEach(() => {
 })
 
 describe('shared status query deduplication', () => {
+  test('keeps only the primary entry points when no header configuration exists', () => {
+    expect(parseHeaderNavModulesFromStatus({})).toMatchObject({
+      home: false,
+      console: true,
+      pricing: { enabled: true, requireAuth: false },
+      rankings: { enabled: false, requireAuth: false },
+      docs: true,
+      about: false,
+    })
+  })
+
   test.each(['cold', 'stale'] as const)(
     'deduplicates %s cache requests across guards and hook consumers',
     async (cacheState) => {

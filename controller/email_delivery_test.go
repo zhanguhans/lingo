@@ -47,6 +47,17 @@ func configureEmailDelivery(t *testing.T, options map[string]string) {
 	})
 }
 
+func acceptEmailVerificationCaptcha(t *testing.T) {
+	t.Helper()
+	previous := consumeEmailVerificationCaptcha
+	consumeEmailVerificationCaptcha = func(id string, code string) bool {
+		return strings.TrimSpace(id) != "" && strings.TrimSpace(code) != ""
+	}
+	t.Cleanup(func() {
+		consumeEmailVerificationCaptcha = previous
+	})
+}
+
 func TestResendDeliversThroughSelectedProvider(t *testing.T) {
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "New API <sender@example.com>"})
 	calls := 0
@@ -238,6 +249,85 @@ func TestResendSettingsChangesKeepActiveDeliveryWorking(t *testing.T) {
 	}
 }
 
+func TestEmailVerificationRequiresImageCaptchaBeforeDispatch(t *testing.T) {
+	_ = setupManageUserTestDB(t)
+	const email = "captcha-signup@example.org"
+	register, password, verification := common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled
+	common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled = true, true, true
+	previousConsumer := consumeEmailVerificationCaptcha
+	t.Cleanup(func() {
+		common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled = register, password, verification
+		common.DeleteKey(email, common.EmailVerificationPurpose)
+		consumeEmailVerificationCaptcha = previousConsumer
+	})
+	configureEmailDelivery(t, map[string]string{
+		"EmailProvider": "resend",
+		"ResendApiKey":  "test-key",
+		"ResendFrom":    "sender@example.org",
+	})
+
+	engine := gin.New()
+	engine.GET("/api/verification/captcha", GetEmailVerificationCaptcha)
+	engine.POST("/api/verification", SendEmailVerification)
+
+	response := httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/verification/captcha", nil))
+	require.Equal(t, http.StatusOK, response.Code)
+	var captchaResponse struct {
+		Success bool `json:"success"`
+		Data    struct {
+			ID    string `json:"captcha_id"`
+			Image string `json:"image"`
+		} `json:"data"`
+	}
+	require.NoError(t, common.Unmarshal(response.Body.Bytes(), &captchaResponse))
+	require.True(t, captchaResponse.Success)
+	require.NotEmpty(t, captchaResponse.Data.ID)
+	require.True(t, strings.HasPrefix(captchaResponse.Data.Image, "data:image/png;base64,"))
+
+	http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("an invalid image captcha must block email delivery")
+		return nil, errors.New("unexpected email request")
+	})
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(
+		http.MethodPost,
+		"/api/verification",
+		strings.NewReader(`{"email":"`+email+`","captcha_id":"unknown","captcha_code":"WRONG"}`),
+	))
+	assert.Contains(t, response.Body.String(), `"success":false`)
+	assert.Contains(t, response.Body.String(), `"message_key":"Image verification code is incorrect or has expired"`)
+
+	var receivedID, receivedCode string
+	consumeEmailVerificationCaptcha = func(id string, code string) bool {
+		receivedID, receivedCode = id, code
+		return id == "valid-challenge" && code == "ABCDE"
+	}
+	var recipients []string
+	http.DefaultTransport = emailHTTPTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Host != "api.resend.com" {
+			return nil, errors.New("unexpected email provider")
+		}
+		var mail struct{ To []string }
+		if err := common.DecodeJson(request.Body, &mail); err != nil {
+			return nil, err
+		}
+		recipients = append(recipients, mail.To...)
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"test-email"}`))}, nil
+	})
+	response = httptest.NewRecorder()
+	engine.ServeHTTP(response, httptest.NewRequest(
+		http.MethodPost,
+		"/api/verification",
+		strings.NewReader(`{"email":"`+email+`","captcha_id":"valid-challenge","captcha_code":"ABCDE"}`),
+	))
+	require.NoError(t, WaitForAccountEmails(t.Context()))
+	assert.JSONEq(t, `{"success":true,"message":""}`, response.Body.String())
+	assert.Equal(t, "valid-challenge", receivedID)
+	assert.Equal(t, "ABCDE", receivedCode)
+	assert.Equal(t, []string{email}, recipients)
+}
+
 func TestEmailKeyStatusIsDerivedAndReadOnly(t *testing.T) {
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "smtp", "ResendKeyConfigured": "true"})
 	response := httptest.NewRecorder()
@@ -270,11 +360,29 @@ func TestPublicEmailResponsesDoNotWaitForDelivery(t *testing.T) {
 		common.DeleteKey(reset, common.PasswordResetPurpose)
 	})
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.org"})
+	acceptEmailVerificationCaptcha(t)
 	engine := gin.New()
-	engine.GET("/api/verification", SendEmailVerification)
+	engine.POST("/api/verification", SendEmailVerification)
 	engine.GET("/api/reset_password", SendPasswordResetEmail)
-	for _, path := range []string{"/api/verification?email=" + signup, "/api/reset_password?email=" + reset} {
-		t.Run(path, func(t *testing.T) {
+	for _, request := range []struct {
+		name   string
+		method string
+		path   string
+		body   string
+	}{
+		{
+			name:   "registration",
+			method: http.MethodPost,
+			path:   "/api/verification",
+			body:   `{"email":"` + signup + `","captcha_id":"challenge","captcha_code":"ABCDE"}`,
+		},
+		{
+			name:   "password reset",
+			method: http.MethodGet,
+			path:   "/api/reset_password?email=" + reset,
+		},
+	} {
+		t.Run(request.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				release := make(chan struct{})
 				defer close(release)
@@ -287,7 +395,7 @@ func TestPublicEmailResponsesDoNotWaitForDelivery(t *testing.T) {
 				var result *httptest.ResponseRecorder
 				go func() {
 					rec := httptest.NewRecorder()
-					engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+					engine.ServeHTTP(rec, httptest.NewRequest(request.method, request.path, strings.NewReader(request.body)))
 					result = rec
 				}()
 				synctest.Wait()
@@ -310,8 +418,9 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 		common.DeleteKey(email, common.EmailVerificationPurpose)
 	})
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.org"})
+	acceptEmailVerificationCaptcha(t)
 	var code string
-	codePattern := regexp.MustCompile(`<strong>([0-9a-f]{6})</strong>`)
+	codePattern := regexp.MustCompile(`<strong>([0-9]{6})</strong>`)
 	failDelivery := true
 	http.DefaultTransport = emailHTTPTransport(func(req *http.Request) (*http.Response, error) {
 		var mail struct{ HTML string }
@@ -329,22 +438,23 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"test-email"}`))}, nil
 	})
 	engine := gin.New()
-	engine.GET("/api/verification", SendEmailVerification)
+	engine.POST("/api/verification", SendEmailVerification)
 	engine.POST("/api/user/register", Register)
-	const path = "/api/verification?email=" + email
+	const path = "/api/verification"
+	const verificationBody = `{"email":"` + email + `","captcha_id":"challenge","captcha_code":"ABCDE"}`
 	const accepted = `{"success":true,"message":""}`
 
 	model.DB = db.Session(&gorm.Session{})
 	model.DB.AddError(errors.New("lookup unavailable"))
 	rec := httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(verificationBody)))
 	require.NoError(t, WaitForAccountEmails(t.Context()))
 	model.DB = db
 	assert.JSONEq(t, accepted, rec.Body.String())
 	assert.Empty(t, code, "lookup failures must not trigger delivery")
 
 	rec = httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(verificationBody)))
 	require.NoError(t, WaitForAccountEmails(t.Context()))
 	require.NotEmpty(t, code)
 	assert.JSONEq(t, accepted, rec.Body.String())
@@ -352,7 +462,7 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 
 	failDelivery = false
 	rec = httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(verificationBody)))
 	require.NoError(t, WaitForAccountEmails(t.Context()))
 	require.JSONEq(t, accepted, rec.Body.String())
 	available := rec
@@ -369,7 +479,9 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 	code = ""
 	common.RegisterVerificationCodeWithKey(email, "previous", common.EmailVerificationPurpose)
 	rec = httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/verification?email=Signup@Example.ORG", nil))
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(
+		`{"email":"Signup@Example.ORG","captcha_id":"challenge","captcha_code":"ABCDE"}`,
+	)))
 	require.NoError(t, WaitForAccountEmails(t.Context()))
 	assert.Equal(t, available.Code, rec.Code)
 	assert.Equal(t, available.Header(), rec.Header())

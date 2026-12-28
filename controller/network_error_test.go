@@ -47,6 +47,7 @@ func TestServiceOutagesHideConnectionDetails(t *testing.T) {
 	db := setupModelListControllerTestDB(t)
 	require.NoError(t, db.Create(&model.Channel{Id: 1, Type: constant.ChannelTypeOllama, BaseURL: &server.URL}).Error)
 	configureEmailDelivery(t, map[string]string{"EmailProvider": "smtp"})
+	acceptEmailVerificationCaptcha(t)
 	oldPort, oldWeChat, oldAddress := common.SMTPPort, common.WeChatAuthEnabled, common.WeChatServerAddress
 	t.Cleanup(func() {
 		common.SMTPPort, common.WeChatAuthEnabled, common.WeChatServerAddress = oldPort, oldWeChat, oldAddress
@@ -79,7 +80,7 @@ func TestServiceOutagesHideConnectionDetails(t *testing.T) {
 		{"message parameters", "/error", "", public, func(c *gin.Context) {
 			common.ApiErrorT(c, "Failed to fetch models: {{error}}", map[string]any{"error": cacheErr.Error()})
 		}},
-		{"SMTP", "/api/verification?email=reader@example.org", "", `"success":true`, SendEmailVerification},
+		{"SMTP", "/api/verification", `{"email":"reader@example.org","captcha_id":"challenge","captcha_code":"ABCDE"}`, `"success":true`, SendEmailVerification},
 		{"WeChat", "/api/oauth/wechat?code=private-test-code", "", public, WeChatAuth},
 		{"Turnstile", "/api/verification?turnstile=private-test-code", "", "Turnstile verification failed", middleware.TurnstileCheck()},
 		{"OIDC", "/api/custom-oauth-provider/discovery", fmt.Sprintf(`{"well_known_url":%q}`, server.URL+"/private-test-code"), "Unable to connect to OIDC server", FetchCustomOAuthDiscovery},

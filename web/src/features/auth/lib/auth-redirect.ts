@@ -20,6 +20,12 @@ import type { AuthUser } from '@/stores/auth-store'
 
 const allowedRedirectProtocols = new Set(['http:', 'https:'])
 
+export function getAuthLandingPath(
+  isAuthenticated: boolean
+): '/dashboard' | '/sign-in' {
+  return isAuthenticated ? '/dashboard' : '/sign-in'
+}
+
 export function getSavedLanguage(user: AuthUser): string | undefined {
   if (typeof user.language === 'string') {
     return user.language

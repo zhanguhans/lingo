@@ -22,6 +22,53 @@ var (
 	LogDir       = flag.String("log-dir", "./logs", "specify the log directory")
 )
 
+var (
+	siteNameOverride string
+	siteLogoOverride string
+)
+
+// initSiteIdentityOverrides keeps deployment-specific branding separate from
+// project defaults. Values are reapplied after database options load so every
+// node can use a consistent operator-selected identity.
+func initSiteIdentityOverrides() {
+	siteNameOverride = strings.TrimSpace(os.Getenv("SITE_NAME"))
+	siteLogoOverride = strings.TrimSpace(os.Getenv("SITE_LOGO"))
+}
+
+// HasSiteNameOverride reports whether SITE_NAME owns the runtime site name.
+func HasSiteNameOverride() bool {
+	return siteNameOverride != ""
+}
+
+// HasSiteLogoOverride reports whether SITE_LOGO owns the runtime site logo.
+func HasSiteLogoOverride() bool {
+	return siteLogoOverride != ""
+}
+
+// ApplySiteIdentityOverrides reapplies deployment-specific branding after
+// option reloads. Empty variables preserve administrator-configured values.
+func ApplySiteIdentityOverrides() {
+	if siteNameOverride == "" && siteLogoOverride == "" {
+		return
+	}
+
+	OptionMapRWMutex.Lock()
+	defer OptionMapRWMutex.Unlock()
+
+	if siteNameOverride != "" {
+		SystemName = siteNameOverride
+		if OptionMap != nil {
+			OptionMap["SystemName"] = siteNameOverride
+		}
+	}
+	if siteLogoOverride != "" {
+		Logo = siteLogoOverride
+		if OptionMap != nil {
+			OptionMap["Logo"] = siteLogoOverride
+		}
+	}
+}
+
 func printHelp() {
 	fmt.Println("NewAPI(Based OneAPI) " + Version + " - The next-generation LLM gateway and AI asset management system supports multiple languages.")
 	fmt.Println("Original Project: OneAPI by JustSong - https://github.com/songquanpeng/one-api")
@@ -49,6 +96,8 @@ func InitEnv() {
 
 	DefaultLanguage = os.Getenv("DEFAULT_LANGUAGE")
 	SetLogLanguage(DefaultLanguage)
+	initSiteIdentityOverrides()
+	ApplySiteIdentityOverrides()
 
 	if os.Getenv("SESSION_SECRET") != "" {
 		ss := os.Getenv("SESSION_SECRET")

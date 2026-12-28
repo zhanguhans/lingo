@@ -94,6 +94,16 @@ it('does not offer a reset email on a direct visit when password login is off', 
 it('shows a conditional notice and cooldown for an accepted registration email request', async () => {
   const user = userEvent.setup()
   vi.spyOn(api, 'get').mockResolvedValue({
+    data: {
+      success: true,
+      data: {
+        captcha_id: 'captcha-1',
+        image:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+      },
+    },
+  })
+  const post = vi.spyOn(api, 'post').mockResolvedValue({
     data: { success: true, message: '' },
   })
   await renderAuthPage(SignUp, { email_verification: true })
@@ -101,7 +111,25 @@ it('shows a conditional notice and cooldown for an accepted registration email r
     screen.getByRole('textbox', { name: /email/i }),
     'user@example.org'
   )
+  await screen.findByAltText('Image verification code')
+  expect(screen.getByRole('button', { name: 'Send code' })).toBeDisabled()
+  await user.type(
+    screen.getByRole('textbox', { name: 'Image verification code' }),
+    'abcde'
+  )
+  expect(screen.getByRole('button', { name: 'Send code' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: 'Send code' }))
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/verification',
+      {
+        email: 'user@example.org',
+        captcha_id: 'captcha-1',
+        captcha_code: 'abcde',
+      },
+      { params: { turnstile: '' } }
+    )
+  )
   expect(await screen.findByRole('button', { name: /Resend/ })).toBeDisabled()
   expect(
     await screen.findByText(/If this email is available for registration/)
@@ -169,61 +197,138 @@ it('waits for a pending Turnstile script after navigating to password recovery',
   }
 })
 
-it.each([
-  { page: SignUp, name: 'Send code', path: '/api/verification' },
-  {
-    page: ForgotPassword,
-    name: 'Send reset email',
-    path: '/api/reset_password',
-  },
-])(
-  'requires a fresh Turnstile token for $path after expiry or a failed request',
-  async ({ page, name, path }) => {
-    const user = userEvent.setup()
-    const get = vi
-      .spyOn(api, 'get')
-      .mockResolvedValue({ data: { success: false } })
-    const renderWidget = vi.fn<
-      (
-        element: HTMLElement,
-        options: {
-          callback: (token: string) => void
-          'expired-callback': () => void
-        }
-      ) => void
-    >()
-    vi.stubGlobal('turnstile', { render: renderWidget })
-    await renderAuthPage(page, {
-      email_verification: true,
-      turnstile_check: true,
-      turnstile_site_key: 'test-site',
+it('requires a fresh Turnstile token for password reset after expiry or a failed request', async () => {
+  const user = userEvent.setup()
+  const get = vi
+    .spyOn(api, 'get')
+    .mockResolvedValue({ data: { success: false } })
+  const renderWidget = vi.fn<
+    (
+      element: HTMLElement,
+      options: {
+        callback: (token: string) => void
+        'expired-callback': () => void
+      }
+    ) => void
+  >()
+  vi.stubGlobal('turnstile', { render: renderWidget })
+  await renderAuthPage(ForgotPassword, {
+    turnstile_check: true,
+    turnstile_site_key: 'test-site',
+  })
+  await user.type(
+    screen.getByRole('textbox', { name: /email/i }),
+    'user@example.org'
+  )
+  const send = screen.getByRole('button', { name: 'Send reset email' })
+  expect(send).toBeDisabled()
+  const widget = renderWidget.mock.calls[0][1]
+  act(() => widget.callback('expired'))
+  expect(send).toBeEnabled()
+  act(() => widget['expired-callback']())
+  expect(send).toBeDisabled()
+  act(() => widget.callback('first'))
+  await user.click(send)
+  await waitFor(() =>
+    expect(get).toHaveBeenCalledWith('/api/reset_password', {
+      params: { email: 'user@example.org', turnstile: 'first' },
     })
-    await user.type(
-      screen.getByRole('textbox', { name: /email/i }),
-      'user@example.org'
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Send reset email' })
+  ).toBeDisabled()
+  const nextWidget = renderWidget.mock.calls[1][1]
+  act(() => nextWidget.callback('second'))
+  await user.click(send)
+  await waitFor(() =>
+    expect(get).toHaveBeenLastCalledWith('/api/reset_password', {
+      params: { email: 'user@example.org', turnstile: 'second' },
+    })
+  )
+})
+
+it('requires an image captcha and fresh Turnstile token for registration email', async () => {
+  const user = userEvent.setup()
+  let captchaGeneration = 0
+  vi.spyOn(api, 'get').mockImplementation(async (url) => {
+    if (url !== '/api/verification/captcha') {
+      throw new Error(`Unexpected GET ${url}`)
+    }
+    captchaGeneration += 1
+    return {
+      data: {
+        success: true,
+        data: {
+          captcha_id: `captcha-${captchaGeneration}`,
+          image:
+            'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=',
+        },
+      },
+    }
+  })
+  const post = vi
+    .spyOn(api, 'post')
+    .mockResolvedValue({ data: { success: false } })
+  const renderWidget = vi.fn<
+    (
+      element: HTMLElement,
+      options: {
+        callback: (token: string) => void
+      }
+    ) => void
+  >()
+  vi.stubGlobal('turnstile', { render: renderWidget })
+  await renderAuthPage(SignUp, {
+    email_verification: true,
+    turnstile_check: true,
+    turnstile_site_key: 'test-site',
+  })
+  await user.type(
+    screen.getByRole('textbox', { name: /email/i }),
+    'user@example.org'
+  )
+  await screen.findByAltText('Image verification code')
+  const send = screen.getByRole('button', { name: 'Send code' })
+  expect(send).toBeDisabled()
+
+  await user.type(
+    screen.getByRole('textbox', { name: 'Image verification code' }),
+    'abcde'
+  )
+  const firstWidget = renderWidget.mock.calls[0][1]
+  act(() => firstWidget.callback('first-token'))
+  expect(send).toBeEnabled()
+  await user.click(send)
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith(
+      '/api/verification',
+      {
+        email: 'user@example.org',
+        captcha_id: 'captcha-1',
+        captcha_code: 'abcde',
+      },
+      { params: { turnstile: 'first-token' } }
     )
-    const send = screen.getByRole('button', { name })
-    expect(send).toBeDisabled()
-    const widget = renderWidget.mock.calls[0][1]
-    act(() => widget.callback('expired'))
-    expect(send).toBeEnabled()
-    act(() => widget['expired-callback']())
-    expect(send).toBeDisabled()
-    act(() => widget.callback('first'))
-    await user.click(send)
-    await waitFor(() =>
-      expect(get).toHaveBeenCalledWith(path, {
-        params: { email: 'user@example.org', turnstile: 'first' },
-      })
+  )
+
+  await waitFor(() => expect(captchaGeneration).toBe(2))
+  expect(send).toBeDisabled()
+  await user.type(
+    screen.getByRole('textbox', { name: 'Image verification code' }),
+    'fghij'
+  )
+  const secondWidget = renderWidget.mock.calls[1][1]
+  act(() => secondWidget.callback('second-token'))
+  await user.click(send)
+  await waitFor(() =>
+    expect(post).toHaveBeenLastCalledWith(
+      '/api/verification',
+      {
+        email: 'user@example.org',
+        captcha_id: 'captcha-2',
+        captcha_code: 'fghij',
+      },
+      { params: { turnstile: 'second-token' } }
     )
-    expect(await screen.findByRole('button', { name })).toBeDisabled()
-    const nextWidget = renderWidget.mock.calls[1][1]
-    act(() => nextWidget.callback('second'))
-    await user.click(send)
-    await waitFor(() =>
-      expect(get).toHaveBeenLastCalledWith(path, {
-        params: { email: 'user@example.org', turnstile: 'second' },
-      })
-    )
-  }
-)
+  )
+})

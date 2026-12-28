@@ -210,6 +210,10 @@ func CriticalRateLimit() func(c *gin.Context) {
 	return defNext
 }
 
+func ImageCaptchaRateLimit() func(c *gin.Context) {
+	return rateLimitFactory(30, 60, "IC")
+}
+
 func UserCriticalRateLimit(scope string) func(c *gin.Context) {
 	if !common.CriticalRateLimitEnable {
 		return defNext

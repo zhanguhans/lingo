@@ -24,7 +24,7 @@ func (f authEmailTransport) RoundTrip(req *http.Request) (*http.Response, error)
 	return f(req)
 }
 
-func TestPublicEmailDeliveryRequiresEnabledFlowAndTurnstile(t *testing.T) {
+func TestPublicEmailDeliveryRequiresEnabledFlowTurnstileAndImageCaptcha(t *testing.T) {
 	require.NoError(t, i18n.Init())
 	previousDB, previousLogDB := model.DB, model.LOG_DB
 	t.Cleanup(func() { model.DB, model.LOG_DB = previousDB, previousLogDB })
@@ -60,6 +60,7 @@ func TestPublicEmailDeliveryRequiresEnabledFlowAndTurnstile(t *testing.T) {
 		turnstile  bool
 		token      string
 		send       bool
+		captcha    bool
 	}{
 		{name: "registration disabled", path: "/api/verification", disable: &common.RegisterEnabled},
 		{name: "password registration disabled", path: "/api/verification", disable: &common.PasswordRegisterEnabled},
@@ -72,9 +73,9 @@ func TestPublicEmailDeliveryRequiresEnabledFlowAndTurnstile(t *testing.T) {
 		{name: "malformed verification", path: "/api/reset_password", turnstile: true, token: "malformed"},
 		{name: "missing secret", path: "/api/verification", turnstile: true, token: "unconfigured"},
 		{name: "verification service unavailable", path: "/api/verification", turnstile: true, token: "unavailable"},
-		{name: "verified registration", path: "/api/verification", turnstile: true, token: "valid", send: true},
+		{name: "verified registration without image captcha", path: "/api/verification", turnstile: true, token: "valid", captcha: true},
 		{name: "verified reset", path: "/api/reset_password", turnstile: true, token: "valid", send: true},
-		{name: "registration without password login", path: "/api/verification", disable: &common.PasswordLoginEnabled, send: true},
+		{name: "registration without password login and captcha", path: "/api/verification", disable: &common.PasswordLoginEnabled, captcha: true},
 		{name: "reset with registration closed", path: "/api/reset_password", disable: &common.RegisterEnabled, send: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,7 +128,13 @@ func TestPublicEmailDeliveryRequiresEnabledFlowAndTurnstile(t *testing.T) {
 			})
 
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodGet, tc.path+"?email="+email+"&turnstile="+tc.token, nil)
+			method, body := http.MethodGet, ""
+			if tc.path == "/api/verification" {
+				method = http.MethodPost
+				body = `{"email":"` + email + `","captcha_id":"unissued","captcha_code":"ABCDE"}`
+			}
+			requestURL := tc.path + "?email=" + email + "&turnstile=" + tc.token
+			req := httptest.NewRequest(method, requestURL, strings.NewReader(body))
 			engine.ServeHTTP(rec, req)
 			require.NoError(t, controller.WaitForAccountEmails(t.Context()))
 			require.Equal(t, http.StatusOK, rec.Code)
@@ -135,6 +142,9 @@ func TestPublicEmailDeliveryRequiresEnabledFlowAndTurnstile(t *testing.T) {
 			var result struct{ Success bool }
 			require.NoError(t, common.Unmarshal(rec.Body.Bytes(), &result))
 			assert.Equal(t, tc.send, result.Success, rec.Body.String())
+			if tc.captcha {
+				assert.Contains(t, rec.Body.String(), `"message_key":"Image verification code is incorrect or has expired"`)
+			}
 			if tc.send {
 				assert.Equal(t, []string{email}, recipients)
 			} else {

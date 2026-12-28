@@ -34,13 +34,13 @@ export type HeaderNavModules = {
   [key: string]: boolean | ModuleAccess
 }
 
-const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
-  home: true,
+export const DEFAULT_HEADER_NAV_MODULES: HeaderNavModules = {
+  home: false,
   console: true,
   pricing: { enabled: true, requireAuth: false },
-  rankings: { enabled: true, requireAuth: false },
+  rankings: { enabled: false, requireAuth: false },
   docs: true,
-  about: true,
+  about: false,
 }
 
 const DEFAULTS: Record<HeaderNavModule, ModuleAccess> = {

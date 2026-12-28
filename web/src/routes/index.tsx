@@ -16,10 +16,18 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, redirect } from '@tanstack/react-router'
 
-import { Home } from '@/features/home'
+import { getAuthLandingPath } from '@/features/auth/lib/auth-redirect'
+import { resolveAuthentication } from '@/lib/auth-session'
 
 export const Route = createFileRoute('/')({
-  component: Home,
+  beforeLoad: async () => {
+    const outcome = await resolveAuthentication()
+
+    throw redirect({
+      to: getAuthLandingPath(outcome.kind === 'authenticated'),
+      replace: true,
+    })
+  },
 })

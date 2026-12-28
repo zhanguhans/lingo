@@ -44,9 +44,17 @@ export function useEmailVerification(
   /**
    * Send verification code to email
    */
-  const sendCode = async (email: string) => {
+  const sendCode = async (
+    email: string,
+    captchaID: string,
+    captchaCode: string
+  ) => {
     if (!email) {
       toast.error(i18next.t('Please enter your email first'))
+      return false
+    }
+    if (!captchaID || !captchaCode.trim()) {
+      toast.error(i18next.t('Please enter the image verification code'))
       return false
     }
 
@@ -55,7 +63,12 @@ export function useEmailVerification(
 
     setIsSending(true)
     try {
-      const res = await sendEmailVerification(email, turnstileToken)
+      const res = await sendEmailVerification({
+        email,
+        captcha_id: captchaID,
+        captcha_code: captchaCode.trim(),
+        turnstile: turnstileToken,
+      })
       if (res?.success) {
         startCountdown()
         toast.success(
