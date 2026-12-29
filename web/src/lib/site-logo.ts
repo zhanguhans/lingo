@@ -25,10 +25,7 @@ function getLogoPath(logo?: string | null) {
   const value = logo?.trim()
   if (!value) return ''
   try {
-    const origin = globalThis.location?.origin
-    if (!origin) return ''
-    const url = new URL(value, origin)
-    return url.origin === origin ? url.pathname : ''
+    return new URL(value, 'https://site.local').pathname
   } catch {
     return ''
   }

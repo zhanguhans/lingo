@@ -36,18 +36,6 @@ var verificationMap = make(map[string]verificationValue)
 var VerificationValidMinutes = 10
 var verificationMemoryMaxSize = 4096
 
-var redisRevokeVerificationScript = redis.NewScript(`
-local value = redis.call("GET", KEYS[1])
-if not value then
-  return 0
-end
-local separator = string.find(value, ":", 1, true)
-if separator and string.sub(value, 1, separator - 1) == ARGV[1] then
-  return redis.call("DEL", KEYS[1])
-end
-return 0
-`)
-
 var redisVerifyVerificationScript = redis.NewScript(`
 local value = redis.call("GET", KEYS[1])
 if not value then
@@ -253,29 +241,6 @@ func ConsumeCodeWithKey(key string, code string, purpose string) bool {
 	}
 	recordFailedVerificationLocked(storeKey, value)
 	return false
-}
-
-// RevokeVerificationCodeWithKey cleans up an undelivered code without changing
-// the expiry or failed-attempt count of a replacement issued by another request.
-func RevokeVerificationCodeWithKey(key string, code string, purpose string) error {
-	key = strings.TrimSpace(key)
-	code = strings.TrimSpace(code)
-	if key == "" || code == "" {
-		return nil
-	}
-	storeKey := verificationStoreKey(key, purpose)
-	digest := verificationCodeDigest(key, purpose, code)
-	if useRedisVerificationStore() {
-		ctx, cancel := context.WithTimeout(context.Background(), verificationStoreTimeout)
-		defer cancel()
-		return redisRevokeVerificationScript.Run(ctx, RDB, []string{storeKey}, digest).Err()
-	}
-	verificationMutex.Lock()
-	defer verificationMutex.Unlock()
-	if value, exists := verificationMap[storeKey]; exists && verificationDigestsEqual(value.digest, digest) {
-		delete(verificationMap, storeKey)
-	}
-	return nil
 }
 
 func DeleteKey(key string, purpose string) {

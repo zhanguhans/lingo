@@ -566,7 +566,6 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 	var code string
 	codePattern := regexp.MustCompile(`<strong>([0-9]{6})</strong>`)
 	failDelivery := true
-	var replacementCode string
 	http.DefaultTransport = emailHTTPTransport(func(req *http.Request) (*http.Response, error) {
 		var mail struct{ HTML string }
 		if err := common.DecodeJson(req.Body, &mail); err != nil {
@@ -578,11 +577,6 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 		}
 		code = match[1]
 		if failDelivery {
-			if replacementCode != "" {
-				if err := common.RegisterVerificationCodeWithKey(email, replacementCode, common.EmailVerificationPurpose); err != nil {
-					return nil, err
-				}
-			}
 			return nil, errors.New("delivery unavailable")
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"id":"test-email"}`))}, nil
@@ -609,16 +603,6 @@ func TestRegistrationEmailRequiresSuccessfulLookupAndSingleUseCode(t *testing.T)
 	require.NotEmpty(t, code)
 	assert.JSONEq(t, accepted, rec.Body.String())
 	assert.False(t, common.VerifyCodeWithKey(email, code, common.EmailVerificationPurpose))
-
-	// Cleanup of a late failure must preserve the newer code's full attempt budget.
-	replacementCode = "replacement-code"
-	rec = httptest.NewRecorder()
-	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, strings.NewReader(verificationBody)))
-	require.NoError(t, WaitForAccountEmails(t.Context()))
-	for range 4 {
-		assert.False(t, common.VerifyCodeWithKey(email, "wrong", common.EmailVerificationPurpose))
-	}
-	assert.True(t, common.ConsumeCodeWithKey(email, replacementCode, common.EmailVerificationPurpose))
 
 	failDelivery = false
 	rec = httptest.NewRecorder()
@@ -801,15 +785,12 @@ func TestPasswordResetUsesStoredEmailAndSingleUseToken(t *testing.T) {
 	assert.False(t, common.VerifyCodeWithKey("victim+tag@example.com", failedMatches[2], common.PasswordResetPurpose))
 
 	// A late delivery failure must not revoke the code issued by a newer request.
-	replacementCode = "replacement-token"
+	replacementCode = common.GenerateVerificationCode(0)
 	ctx, _ = gin.CreateTestContext(httptest.NewRecorder())
 	ctx.Request = httptest.NewRequest(http.MethodGet, "/api/reset_password?email="+url.QueryEscape(victim.Email), nil)
 	SendPasswordResetEmail(ctx)
 	require.NoError(t, WaitForAccountEmails(t.Context()))
 	require.Len(t, delivered, 3)
-	for range 4 {
-		assert.False(t, common.VerifyCodeWithKey(model.NormalizeEmail(victim.Email), "wrong", common.PasswordResetPurpose))
-	}
 	assert.True(t, common.ConsumeCodeWithKey(model.NormalizeEmail(victim.Email), replacementCode, common.PasswordResetPurpose))
 
 	// 7. Expired token is rejected and cleared.

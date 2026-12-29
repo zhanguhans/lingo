@@ -136,37 +136,3 @@ func TestRedisVerificationStoreInvalidatesAfterFiveIncorrectAttempts(t *testing.
 	}
 	assert.False(t, VerifyCodeWithKey(key, code, EmailVerificationPurpose))
 }
-
-func TestRevokeVerificationCodePreservesReplacementAndAttemptLimit(t *testing.T) {
-	for _, store := range []string{"memory", "redis"} {
-		t.Run(store, func(t *testing.T) {
-			preserveVerificationState(t)
-			RedisEnabled = false
-			var server *miniredis.Miniredis
-			if store == "redis" {
-				server, _, _ = useVerificationMiniRedis(t)
-			}
-			const email, code = "replacement@example.org", "123456"
-			for _, purpose := range []string{EmailVerificationPurpose, PasswordResetPurpose} {
-				require.NoError(t, RegisterVerificationCodeWithKey(email, "old-code", purpose))
-				require.NoError(t, RegisterVerificationCodeWithKey(email, code, purpose))
-				if server != nil {
-					server.FastForward(time.Minute)
-				}
-				for range verificationMaxAttempts {
-					require.NoError(t, RevokeVerificationCodeWithKey(email, "old-code", purpose))
-				}
-				if server != nil {
-					assert.Equal(t, 9*time.Minute, server.TTL(verificationStoreKey(email, purpose)))
-				}
-				for range verificationMaxAttempts - 1 {
-					assert.False(t, VerifyCodeWithKey(email, "wrong", purpose))
-				}
-				assert.True(t, VerifyCodeWithKey(email, code, purpose))
-				require.NoError(t, RevokeVerificationCodeWithKey(email, code, purpose))
-				assert.False(t, ConsumeCodeWithKey(email, code, purpose))
-				require.NoError(t, RevokeVerificationCodeWithKey(email, code, purpose))
-			}
-		})
-	}
-}

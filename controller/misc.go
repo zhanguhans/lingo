@@ -340,9 +340,7 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 	}
 	if err := common.SendEmail(subject, email, content); err != nil {
 		// A later delivery may already have replaced this code.
-		if err := common.RevokeVerificationCodeWithKey(email, code, common.EmailVerificationPurpose); err != nil {
-			common.SysError(common.LogText("Registration verification code cleanup failed (request %s)", requestID))
-		}
+		common.ConsumeCodeWithKey(email, code, common.EmailVerificationPurpose)
 		common.SysError(common.LogText("Registration email delivery failed (request %s, error %T)", requestID, err))
 	}
 }
@@ -396,9 +394,7 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 		return
 	}
 	if err := common.SendEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
-		if err := common.RevokeVerificationCodeWithKey(storedEmail, code, common.PasswordResetPurpose); err != nil {
-			common.SysError(common.LogText("Password reset token cleanup failed (request %s)", requestID))
-		}
+		common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
 		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %T)", requestID, err))
 	}
 }

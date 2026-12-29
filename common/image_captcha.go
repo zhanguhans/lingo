@@ -2,7 +2,6 @@ package common
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -17,7 +16,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/go-redis/redis/v8"
 	xdraw "golang.org/x/image/draw"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
@@ -35,7 +33,6 @@ const (
 	imageCaptchaMaxIdentifier  = 128
 	imageCaptchaMaxAnswerBytes = 32
 	imageCaptchaAlphabet       = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
-	imageCaptchaRedisKeyPrefix = "image-captcha:v1:"
 )
 
 type ImageCaptchaChallenge struct {
@@ -53,33 +50,12 @@ var (
 	imageCaptchaStore = make(map[string]imageCaptchaValue)
 )
 
-// GET and DEL are kept in one script for Redis versions before GETDEL.
-var redisConsumeImageCaptchaScript = redis.NewScript(`
-local value = redis.call("GET", KEYS[1])
-if value then
-  redis.call("DEL", KEYS[1])
-end
-return value
-`)
-
 // NewImageCaptcha creates a single-use image challenge and returns its PNG as
 // a data URL. The answer never leaves the server.
 func NewImageCaptcha() (ImageCaptchaChallenge, error) {
 	challenge, answer, err := createImageCaptcha()
 	if err != nil {
 		return ImageCaptchaChallenge{}, err
-	}
-	digest := imageCaptchaDigest(challenge.ID, answer)
-	if RedisEnabled {
-		if RDB == nil {
-			return ImageCaptchaChallenge{}, errors.New("image captcha Redis store is unavailable")
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), verificationStoreTimeout)
-		defer cancel()
-		if err := RDB.Set(ctx, imageCaptchaRedisKeyPrefix+challenge.ID, digest[:], imageCaptchaTTL).Err(); err != nil {
-			return ImageCaptchaChallenge{}, err
-		}
-		return challenge, nil
 	}
 
 	now := time.Now()
@@ -90,7 +66,7 @@ func NewImageCaptcha() (ImageCaptchaChallenge, error) {
 		removeOldestImageCaptchaLocked()
 	}
 	imageCaptchaStore[challenge.ID] = imageCaptchaValue{
-		digest:    digest,
+		digest:    imageCaptchaDigest(challenge.ID, answer),
 		expiresAt: now.Add(imageCaptchaTTL),
 	}
 	return challenge, nil
@@ -104,23 +80,6 @@ func ConsumeImageCaptcha(id string, answer string) bool {
 	if id == "" || len(id) > imageCaptchaMaxIdentifier || answer == "" || len(answer) > imageCaptchaMaxAnswerBytes {
 		return false
 	}
-	actual := imageCaptchaDigest(id, answer)
-	if RedisEnabled {
-		if RDB == nil {
-			SysError(LogText("Image captcha Redis store is unavailable"))
-			return false
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), verificationStoreTimeout)
-		defer cancel()
-		expected, err := redisConsumeImageCaptchaScript.Run(ctx, RDB, []string{imageCaptchaRedisKeyPrefix + id}).Text()
-		if err != nil {
-			if !errors.Is(err, redis.Nil) {
-				SysError(LogText("Failed to consume image captcha in Redis"))
-			}
-			return false
-		}
-		return subtle.ConstantTimeCompare([]byte(expected), actual[:]) == 1
-	}
 
 	imageCaptchaMutex.Lock()
 	value, exists := imageCaptchaStore[id]
@@ -130,6 +89,7 @@ func ConsumeImageCaptcha(id string, answer string) bool {
 		return false
 	}
 
+	actual := imageCaptchaDigest(id, answer)
 	return subtle.ConstantTimeCompare(value.digest[:], actual[:]) == 1
 }
 
