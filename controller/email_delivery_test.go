@@ -465,6 +465,33 @@ func TestEmailVerificationRequiresImageCaptchaBeforeDispatch(t *testing.T) {
 	assert.Equal(t, []string{email}, recipients)
 }
 
+func TestEmailVerificationRejectsRegisteredEmail(t *testing.T) {
+	db := setupManageUserTestDB(t)
+	const email = "taken@example.org"
+	require.NoError(t, db.Create(&model.User{Username: "taken", Email: email, Status: common.UserStatusEnabled}).Error)
+	register, password, verification := common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled
+	common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled = true, true, true
+	t.Cleanup(func() {
+		common.RegisterEnabled, common.PasswordRegisterEnabled, common.EmailVerificationEnabled = register, password, verification
+	})
+	configureEmailDelivery(t, map[string]string{"EmailProvider": "resend", "ResendApiKey": "test-key", "ResendFrom": "sender@example.org"})
+	acceptEmailVerificationCaptcha(t)
+	http.DefaultTransport = emailHTTPTransport(func(*http.Request) (*http.Response, error) {
+		t.Fatal("a registered email must not trigger delivery")
+		return nil, errors.New("unexpected email request")
+	})
+	engine := gin.New()
+	engine.POST("/api/verification", SendEmailVerification)
+	rec := httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(
+		http.MethodPost,
+		"/api/verification",
+		strings.NewReader(`{"email":"`+email+`","captcha_id":"challenge","captcha_code":"ABCDE"}`),
+	))
+	assert.Contains(t, rec.Body.String(), `"success":false`)
+	assert.Contains(t, rec.Body.String(), `"message_key":"This email address is already in use."`)
+}
+
 func TestEmailKeyStatusIsDerivedAndReadOnly(t *testing.T) {
 	configureEmailDelivery(t, map[string]string{
 		"EmailProvider":       "smtp",
