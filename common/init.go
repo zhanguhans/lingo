@@ -27,12 +27,28 @@ var (
 	siteLogoOverride string
 )
 
+const (
+	legacyLingoLogoReference = "/lingo-mark.svg"
+	lingoLogoReference       = "/lingo-logo.png"
+)
+
+// NormalizeSiteLogoReference upgrades the compact placeholder used by the
+// first Lingo deployment to the full wordmark asset. The legacy file remains
+// available so already-cached clients do not receive a broken image.
+func NormalizeSiteLogoReference(value string) string {
+	value = strings.TrimSpace(value)
+	if value == legacyLingoLogoReference {
+		return lingoLogoReference
+	}
+	return value
+}
+
 // initSiteIdentityOverrides keeps deployment-specific branding separate from
 // project defaults. Values are reapplied after database options load so every
 // node can use a consistent operator-selected identity.
 func initSiteIdentityOverrides() {
 	siteNameOverride = strings.TrimSpace(os.Getenv("SITE_NAME"))
-	siteLogoOverride = strings.TrimSpace(os.Getenv("SITE_LOGO"))
+	siteLogoOverride = NormalizeSiteLogoReference(os.Getenv("SITE_LOGO"))
 }
 
 // HasSiteNameOverride reports whether SITE_NAME owns the runtime site name.

@@ -30,7 +30,7 @@ import { AuthLayout } from '../auth-layout'
 vi.mock('@/hooks/use-system-config', () => ({
   useSystemConfig: () => ({
     systemName: 'Lingo',
-    logo: '/lingo-mark.svg',
+    logo: '/lingo-logo.png',
     loading: false,
   }),
 }))
@@ -56,7 +56,11 @@ it('keeps auth content in one main area with a branded home link', async () => {
   const main = screen.getByRole('main')
   const homeLink = within(main).getByRole('link', { name: 'Go to home' })
   expect(homeLink).toHaveAttribute('href', '/')
-  expect(within(homeLink).getByText('Lingo')).toBeVisible()
+  expect(homeLink.querySelector('img')).toHaveAttribute(
+    'src',
+    '/lingo-logo.png'
+  )
+  expect(within(homeLink).queryByText('Lingo')).not.toBeInTheDocument()
   expect(
     within(main).getByRole('heading', { level: 2, name: 'Sign in' })
   ).toBeVisible()

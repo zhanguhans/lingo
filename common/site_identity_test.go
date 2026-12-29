@@ -47,9 +47,9 @@ func TestApplySiteIdentityOverridesUsesDeploymentBranding(t *testing.T) {
 	require.True(t, HasSiteNameOverride())
 	require.True(t, HasSiteLogoOverride())
 	require.Equal(t, "Lingo", SystemName)
-	require.Equal(t, "/lingo-mark.svg", Logo)
+	require.Equal(t, "/lingo-logo.png", Logo)
 	require.Equal(t, "Lingo", OptionMap["SystemName"])
-	require.Equal(t, "/lingo-mark.svg", OptionMap["Logo"])
+	require.Equal(t, "/lingo-logo.png", OptionMap["Logo"])
 }
 
 func TestApplySiteIdentityOverridesPreservesAdministratorValues(t *testing.T) {

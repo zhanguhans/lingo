@@ -24,6 +24,7 @@ describe('site logo reference validation', () => {
   test.each([
     '',
     '/lingo-mark.svg',
+    '/lingo-logo.png',
     '/branding/lingo.svg?version=2',
     'https://cdn.example.com/lingo.svg',
     'http://localhost:3000/lingo.svg',

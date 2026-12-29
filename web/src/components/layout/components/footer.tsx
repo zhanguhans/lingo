@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { HtmlContent } from '@/components/html-content'
 import { useStatus } from '@/hooks/use-status'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { logoIncludesWordmark } from '@/lib/site-logo'
 import { cn } from '@/lib/utils'
 
 interface FooterLink {
@@ -161,6 +162,7 @@ export function Footer(props: FooterProps) {
 
   const displayLogo = systemLogo || props.logo || '/logo.png'
   const displayName = systemName || props.name || 'New API'
+  const hasWordmarkLogo = logoIncludesWordmark(displayLogo)
   const isDemoSiteMode = Boolean(demoSiteEnabled)
   const currentYear = new Date().getFullYear()
 
@@ -257,14 +259,25 @@ export function Footer(props: FooterProps) {
           {/* Brand column */}
           <div className='shrink-0'>
             <Link to='/' className='group flex items-center gap-2.5'>
-              <img
-                src={displayLogo}
-                alt={displayName}
-                className='size-7 rounded-lg object-contain'
-              />
-              <span className='text-sm font-semibold tracking-tight'>
-                {displayName}
-              </span>
+              <div
+                className={cn(
+                  'flex shrink-0 items-center justify-center overflow-hidden',
+                  hasWordmarkLogo
+                    ? 'ring-border/70 h-11 w-[9rem] rounded-xl bg-white shadow-sm ring-1'
+                    : 'size-7'
+                )}
+              >
+                <img
+                  src={displayLogo}
+                  alt={displayName}
+                  className='size-full rounded-lg object-contain'
+                />
+              </div>
+              {!hasWordmarkLogo && (
+                <span className='text-sm font-semibold tracking-tight'>
+                  {displayName}
+                </span>
+              )}
             </Link>
             <p className='text-muted-foreground/60 mt-3 max-w-[200px] text-xs leading-relaxed'>
               {t('Powerful API Management Platform')}

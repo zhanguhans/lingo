@@ -24,6 +24,8 @@ import { useTranslation } from 'react-i18next'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useSystemConfig } from '@/hooks/use-system-config'
+import { logoIncludesWordmark } from '@/lib/site-logo'
+import { cn } from '@/lib/utils'
 
 type AuthLayoutProps = {
   children: ReactNode
@@ -32,6 +34,7 @@ type AuthLayoutProps = {
 export function AuthLayout({ children }: AuthLayoutProps) {
   const { t } = useTranslation()
   const { systemName, logo, loading } = useSystemConfig()
+  const hasWordmarkLogo = logoIncludesWordmark(logo)
 
   return (
     <div className='bg-background relative min-h-svh overflow-x-hidden'>
@@ -115,7 +118,14 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               aria-label={t('Go to home')}
               className='group focus-visible:ring-ring/50 mb-7 inline-flex items-center gap-3 rounded-xl outline-none focus-visible:ring-3'
             >
-              <div className='bg-card ring-border/80 relative flex size-10 items-center justify-center overflow-hidden rounded-xl shadow-sm ring-1 transition-transform group-hover:-translate-y-0.5'>
+              <div
+                className={cn(
+                  'relative flex items-center justify-center overflow-hidden ring-1 shadow-sm transition-transform group-hover:-translate-y-0.5',
+                  hasWordmarkLogo
+                    ? 'ring-border/80 h-12 w-[9.25rem] rounded-xl bg-white'
+                    : 'bg-card ring-border/80 size-10 rounded-xl'
+                )}
+              >
                 {loading ? (
                   <Skeleton className='absolute inset-0 rounded-xl' />
                 ) : (
@@ -123,17 +133,21 @@ export function AuthLayout({ children }: AuthLayoutProps) {
                     src={logo}
                     alt=''
                     aria-hidden='true'
-                    className='size-full object-cover'
+                    className={cn(
+                      'size-full',
+                      hasWordmarkLogo ? 'object-contain' : 'object-cover'
+                    )}
                   />
                 )}
               </div>
-              {loading ? (
-                <Skeleton className='h-6 w-24' />
-              ) : (
-                <span className='text-xl font-semibold tracking-tight'>
-                  {systemName}
-                </span>
-              )}
+              {!hasWordmarkLogo &&
+                (loading ? (
+                  <Skeleton className='h-6 w-24' />
+                ) : (
+                  <span className='text-xl font-semibold tracking-tight'>
+                    {systemName}
+                  </span>
+                ))}
             </Link>
 
             <Card className='bg-card/95 shadow-primary/10 ring-border/80 rounded-[1.75rem] py-0 shadow-2xl backdrop-blur-xl'>
