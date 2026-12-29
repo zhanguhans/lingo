@@ -316,7 +316,18 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 		return
 	}
 	if count > 0 {
-		common.SysLog(common.LogText("Registration email skipped because the email is already registered (request %s)", requestID))
+		common.OptionMapRWMutex.RLock()
+		systemName := map[string]any{"SystemName": common.SystemName}
+		common.OptionMapRWMutex.RUnlock()
+		subject := i18n.Translate(lang, i18n.MsgEmailAlreadyRegisteredSubject, systemName)
+		content := fmt.Sprintf("<p>%s</p><p>%s</p>",
+			i18n.Translate(lang, i18n.MsgEmailAlreadyRegisteredGreeting, systemName),
+			i18n.Translate(lang, i18n.MsgEmailAlreadyRegisteredAdvice, systemName))
+		if err := common.SendEmail(subject, email, content); err != nil {
+			common.SysError(common.LogText("Registration already-registered notice failed (request %s, error %v)", requestID, err))
+			return
+		}
+		common.SysLog(common.LogText("Registration already-registered notice sent (request %s)", requestID))
 		return
 	}
 	// Registration may have closed while the lookup was in flight.

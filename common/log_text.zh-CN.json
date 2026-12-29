@@ -880,6 +880,8 @@
   "Registration email skipped because the email is already registered (request %s)": "注册邮件未发送，邮箱已注册（请求 %s）",
   "Registration email skipped because verification is disabled (request %s)": "注册邮件未发送，邮箱验证已关闭（请求 %s）",
   "Registration email sent (request %s)": "注册邮件已发送（请求 %s）",
+  "Registration already-registered notice sent (request %s)": "已注册提示邮件已发送（请求 %s）",
+  "Registration already-registered notice failed (request %s, error %v)": "已注册提示邮件发送失败（请求 %s，错误 %v）",
   "Registration email delivery failed (request %s, error %v)": "注册邮件发送失败（请求 %s，错误 %v）",
   "Password reset email skipped because no matching user was found (request %s)": "密码重置邮件未发送，未找到匹配用户（请求 %s）",
   "Password reset email skipped because the stored email does not match (request %s)": "密码重置邮件未发送，用户邮箱不匹配（请求 %s）",

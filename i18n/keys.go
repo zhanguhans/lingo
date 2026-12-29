@@ -66,6 +66,10 @@ const (
 	MsgEmailVerificationCode     = "email.verification.code"
 	MsgEmailVerificationValidity = "email.verification.validity"
 
+	MsgEmailAlreadyRegisteredSubject  = "email.already_registered.subject"
+	MsgEmailAlreadyRegisteredGreeting = "email.already_registered.greeting"
+	MsgEmailAlreadyRegisteredAdvice   = "email.already_registered.advice"
+
 	MsgEmailPasswordResetSubject      = "email.password_reset.subject"
 	MsgEmailPasswordResetGreeting     = "email.password_reset.greeting"
 	MsgEmailPasswordResetLink         = "email.password_reset.link"
