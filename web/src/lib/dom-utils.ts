@@ -16,16 +16,25 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
+import { LINGO_COMPACT_LOGO, logoIncludesWordmark } from '@/lib/site-logo'
+
+const LINGO_FAVICON = '/lingo-favicon.svg'
+
 export function applyFaviconToDom(url: string) {
   if (typeof document === 'undefined' || !url) return
   try {
-    const next = new URL(url, window.location.href).href
+    const favicon =
+      logoIncludesWordmark(url) || url === LINGO_COMPACT_LOGO
+        ? LINGO_FAVICON
+        : url
+    const next = new URL(favicon, window.location.href).href
     const existing =
       document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]')
     if (existing.length === 1 && existing[0].href === next) return
     const link = document.createElement('link')
     link.rel = 'icon'
-    link.href = url
+    link.href = favicon
+    if (favicon.endsWith('.svg')) link.type = 'image/svg+xml'
     existing.forEach((l) => l.remove())
     document.head.appendChild(link)
   } catch {
