@@ -56,6 +56,10 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             />
             <div
               aria-hidden='true'
+              className='from-primary-foreground/12 pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_12%_8%,var(--tw-gradient-stops),transparent_55%)]'
+            />
+            <div
+              aria-hidden='true'
               className='border-primary-foreground/12 pointer-events-none absolute -top-32 -right-24 size-[28rem] rounded-full border'
             />
             <div
@@ -68,19 +72,27 @@ export function AuthLayout({ children }: AuthLayoutProps) {
             />
 
             <div className='relative z-10 flex h-full flex-col'>
-              <div className='text-primary-foreground/75 text-sm font-semibold tracking-[0.18em] uppercase'>
+              <div className='border-primary-foreground/20 bg-primary-foreground/10 inline-flex items-center gap-2.5 self-start rounded-full border px-3.5 py-1.5 text-xs font-semibold tracking-[0.16em] uppercase backdrop-blur-sm'>
+                <span
+                  aria-hidden='true'
+                  className='bg-primary-foreground/85 size-1.5 rounded-full'
+                />
                 {loading ? (
-                  <Skeleton className='bg-primary-foreground/20 h-5 w-24 rounded-md' />
+                  <Skeleton className='bg-primary-foreground/20 h-4 w-20 rounded-md' />
                 ) : (
                   systemName
                 )}
               </div>
 
-              <div className='mt-16 max-w-xl'>
+              <div className='mt-14 max-w-xl xl:mt-16'>
+                <div
+                  aria-hidden='true'
+                  className='bg-primary-foreground/45 mb-7 h-px w-12 rounded-full'
+                />
                 <p className='text-4xl leading-[1.08] font-semibold tracking-[-0.04em] text-balance xl:text-5xl xl:leading-[1.06]'>
                   {t('One workspace for your AI models.')}
                 </p>
-                <p className='text-primary-foreground/72 mt-6 max-w-lg text-base leading-7 text-pretty'>
+                <p className='text-primary-foreground/75 mt-6 max-w-lg text-base leading-7 text-pretty'>
                   {t(
                     'Connect your preferred providers through one compatible API and manage access, usage, and billing from one place.'
                   )}
@@ -88,21 +100,30 @@ export function AuthLayout({ children }: AuthLayoutProps) {
               </div>
 
               <ul className='mt-auto grid gap-3 pt-12'>
-                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
-                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
-                    <Check className='size-4' aria-hidden='true' />
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-4 rounded-2xl border px-4 py-3.5 backdrop-blur-sm transition-colors hover:bg-primary-foreground/15'>
+                  <span className='text-primary-foreground/55 text-xs font-semibold tabular-nums tracking-widest'>
+                    01
+                  </span>
+                  <span className='bg-primary-foreground/15 flex size-7 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-3.5' aria-hidden='true' />
                   </span>
                   <span className='font-medium'>{t('Unified API access')}</span>
                 </li>
-                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
-                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
-                    <Check className='size-4' aria-hidden='true' />
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-4 rounded-2xl border px-4 py-3.5 backdrop-blur-sm transition-colors hover:bg-primary-foreground/15'>
+                  <span className='text-primary-foreground/55 text-xs font-semibold tabular-nums tracking-widest'>
+                    02
+                  </span>
+                  <span className='bg-primary-foreground/15 flex size-7 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-3.5' aria-hidden='true' />
                   </span>
                   <span className='font-medium'>{t('Usage and billing')}</span>
                 </li>
-                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-3 rounded-2xl border px-4 py-3.5 backdrop-blur-sm'>
-                  <span className='bg-primary-foreground/15 flex size-8 shrink-0 items-center justify-center rounded-full'>
-                    <Check className='size-4' aria-hidden='true' />
+                <li className='border-primary-foreground/15 bg-primary-foreground/10 flex items-center gap-4 rounded-2xl border px-4 py-3.5 backdrop-blur-sm transition-colors hover:bg-primary-foreground/15'>
+                  <span className='text-primary-foreground/55 text-xs font-semibold tabular-nums tracking-widest'>
+                    03
+                  </span>
+                  <span className='bg-primary-foreground/15 flex size-7 shrink-0 items-center justify-center rounded-full'>
+                    <Check className='size-3.5' aria-hidden='true' />
                   </span>
                   <span className='font-medium'>{t('Secure accounts')}</span>
                 </li>
@@ -150,7 +171,7 @@ export function AuthLayout({ children }: AuthLayoutProps) {
                 ))}
             </Link>
 
-            <Card className='bg-card/95 shadow-primary/10 ring-border/80 rounded-[1.75rem] py-0 shadow-2xl backdrop-blur-xl'>
+            <Card className='bg-card/95 from-card/95 to-card/85 shadow-primary/10 ring-border/80 rounded-[1.75rem] bg-linear-to-b py-0 shadow-2xl backdrop-blur-xl'>
               <CardContent className='px-5 py-6 sm:px-8 sm:py-8'>
                 {children}
               </CardContent>

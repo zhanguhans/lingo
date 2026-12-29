@@ -279,79 +279,81 @@ export function SignUpForm({
   if (passwordRegisterEnabled) {
     passwordFields = (
       <>
-        {/* Username Field */}
-        <FormField
-          control={form.control}
-          name='username'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('Username')}</FormLabel>
-              <FormControl>
-                <Input
-                  className='h-11 rounded-xl'
-                  placeholder={t('Enter your username')}
-                  autoComplete='username'
-                  {...field}
-                />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        <div className='border-border/70 bg-card/60 grid gap-4 rounded-2xl border p-4 shadow-sm sm:p-5'>
+          {/* Username Field */}
+          <FormField
+            control={form.control}
+            name='username'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Username')}</FormLabel>
+                <FormControl>
+                  <Input
+                    className='h-11 rounded-xl'
+                    placeholder={t('Enter your username')}
+                    autoComplete='username'
+                    {...field}
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-        {/* Password Field */}
-        <FormField
-          control={form.control}
-          name='password'
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>{t('Password')}</FormLabel>
-              <FormControl describedBy='sign-up-password-strength'>
-                <PasswordInput
-                  className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
-                  placeholder={t('Enter password (8–128 characters)')}
-                  autoComplete='new-password'
-                  {...field}
+          {/* Password Field */}
+          <FormField
+            control={form.control}
+            name='password'
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{t('Password')}</FormLabel>
+                <FormControl describedBy='sign-up-password-strength'>
+                  <PasswordInput
+                    className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
+                    placeholder={t('Enter password (8–128 characters)')}
+                    autoComplete='new-password'
+                    {...field}
+                  />
+                </FormControl>
+                <PasswordStrength
+                  id='sign-up-password-strength'
+                  value={passwordValue}
                 />
-              </FormControl>
-              <PasswordStrength
-                id='sign-up-password-strength'
-                value={passwordValue}
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
 
-        {/* Confirm Password Field */}
-        <FormField
-          control={form.control}
-          name='confirmPassword'
-          render={({ field, fieldState }) => (
-            <FormItem>
-              <FormLabel>{t('Confirm password')}</FormLabel>
-              <FormControl describedBy='sign-up-password-confirmation-status'>
-                <PasswordInput
-                  className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
-                  placeholder={t('Confirm password')}
-                  autoComplete='new-password'
-                  {...field}
+          {/* Confirm Password Field */}
+          <FormField
+            control={form.control}
+            name='confirmPassword'
+            render={({ field, fieldState }) => (
+              <FormItem>
+                <FormLabel>{t('Confirm password')}</FormLabel>
+                <FormControl describedBy='sign-up-password-confirmation-status'>
+                  <PasswordInput
+                    className='[&_button]:size-8 [&_input]:h-11 [&_input]:rounded-xl [&_input]:pr-10'
+                    placeholder={t('Confirm password')}
+                    autoComplete='new-password'
+                    {...field}
+                  />
+                </FormControl>
+                <PasswordConfirmationStatus
+                  id='sign-up-password-confirmation-status'
+                  password={passwordValue}
+                  confirmation={confirmationValue}
+                  hasFieldError={!!fieldState.error}
                 />
-              </FormControl>
-              <PasswordConfirmationStatus
-                id='sign-up-password-confirmation-status'
-                password={passwordValue}
-                confirmation={confirmationValue}
-                hasFieldError={!!fieldState.error}
-              />
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        </div>
 
         {/* Email Verification Section */}
         {emailVerificationRequired && (
-          <div className='border-border/70 bg-muted/25 grid gap-4 rounded-2xl border p-4 sm:p-5'>
+          <div className='border-border/70 bg-muted/30 grid gap-4 rounded-2xl border p-4 shadow-sm sm:p-5'>
             <FormField
               control={form.control}
               name='email'
@@ -453,7 +455,7 @@ export function SignUpForm({
     <Form {...form}>
       <form
         onSubmit={form.handleSubmit(onSubmit)}
-        className={cn('grid gap-5', className)}
+        className={cn('grid gap-4', className)}
         {...props}
       >
         {passwordFields}

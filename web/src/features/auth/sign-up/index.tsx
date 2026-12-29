@@ -33,7 +33,7 @@ export function SignUp() {
     <AuthLayout>
       <div className='w-full space-y-7'>
         <div className='space-y-3'>
-          <h2 className='text-3xl font-semibold tracking-[-0.035em]'>
+          <h2 className='text-[1.75rem] font-semibold tracking-[-0.035em] sm:text-3xl'>
             {t('Create an account')}
           </h2>
           <p className='text-muted-foreground text-sm leading-6'>
