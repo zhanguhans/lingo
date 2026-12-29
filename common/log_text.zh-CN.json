@@ -875,5 +875,15 @@
   "zhipu_image_missing_url": "智谱图片接口没有返回 URL",
   "¥%.6f quota": "¥%.6f 额度",
   "＄%.6f quota": "＄%.6f 额度",
-  "plugin scheduled failed: plugin=%s channel_id=%d key_index=%d category=%s": "插件定时任务失败：plugin=%s channel_id=%d key_index=%d category=%s"
+  "plugin scheduled failed: plugin=%s channel_id=%d key_index=%d category=%s": "插件定时任务失败：plugin=%s channel_id=%d key_index=%d category=%s",
+  "Account email skipped because the queue is full (request %s)": "账号邮件队列已满，未处理（请求 %s）",
+  "Registration email skipped because the email is already registered (request %s)": "注册邮件未发送，邮箱已注册（请求 %s）",
+  "Registration email skipped because verification is disabled (request %s)": "注册邮件未发送，邮箱验证已关闭（请求 %s）",
+  "Registration email sent (request %s)": "注册邮件已发送（请求 %s）",
+  "Registration email delivery failed (request %s, error %v)": "注册邮件发送失败（请求 %s，错误 %v）",
+  "Password reset email skipped because no matching user was found (request %s)": "密码重置邮件未发送，未找到匹配用户（请求 %s）",
+  "Password reset email skipped because the stored email does not match (request %s)": "密码重置邮件未发送，用户邮箱不匹配（请求 %s）",
+  "Password reset email skipped because password login is disabled (request %s)": "密码重置邮件未发送，密码登录已关闭（请求 %s）",
+  "Password reset email sent (request %s)": "密码重置邮件已发送（请求 %s）",
+  "Password reset email delivery failed (request %s, error %v)": "密码重置邮件发送失败（请求 %s，错误 %v）"
 }

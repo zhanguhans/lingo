@@ -237,6 +237,7 @@ func WaitForAccountEmails(ctx context.Context) error {
 func dispatchAccountEmail(c *gin.Context, email string, deliver func(email, lang, requestID string)) {
 	lang, requestID := i18n.StatedLang(c), c.GetString(common.RequestIdKey)
 	if !accountEmailSlots.TryAcquire(1) {
+		common.SysError(common.LogText("Account email skipped because the queue is full (request %s)", requestID))
 		common.ApiErrorStatus(c, http.StatusServiceUnavailable, common.NewMessage("Please try again later."))
 		return
 	}
@@ -315,10 +316,12 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 		return
 	}
 	if count > 0 {
+		common.SysLog(common.LogText("Registration email skipped because the email is already registered (request %s)", requestID))
 		return
 	}
 	// Registration may have closed while the lookup was in flight.
 	if requireEmail, err := passwordRegistrationPolicy(); err != nil || !requireEmail {
+		common.SysLog(common.LogText("Registration email skipped because verification is disabled (request %s)", requestID))
 		return
 	}
 	common.OptionMapRWMutex.RLock()
@@ -341,8 +344,10 @@ func deliverRegistrationEmail(email, lang, requestID string) {
 	if err := common.SendEmail(subject, email, content); err != nil {
 		// A later delivery may already have replaced this code.
 		common.ConsumeCodeWithKey(email, code, common.EmailVerificationPurpose)
-		common.SysError(common.LogText("Registration email delivery failed (request %s, error %T)", requestID, err))
+		common.SysError(common.LogText("Registration email delivery failed (request %s, error %v)", requestID, err))
+		return
 	}
+	common.SysLog(common.LogText("Registration email sent (request %s)", requestID))
 }
 
 func SendPasswordResetEmail(c *gin.Context) {
@@ -360,13 +365,16 @@ func SendPasswordResetEmail(c *gin.Context) {
 func deliverPasswordResetEmail(email, lang, requestID string) {
 	user, err := model.GetUniqueUserByEmail(email)
 	if err != nil {
-		if !errors.Is(err, model.ErrEmailNotFound) {
+		if errors.Is(err, model.ErrEmailNotFound) {
+			common.SysLog(common.LogText("Password reset email skipped because no matching user was found (request %s)", requestID))
+		} else {
 			common.SysError(common.LogText("Password reset email lookup failed (request %s)", requestID))
 		}
 		return
 	}
 	storedEmail := model.NormalizeEmail(user.Email)
 	if storedEmail == "" || storedEmail != email {
+		common.SysLog(common.LogText("Password reset email skipped because the stored email does not match (request %s)", requestID))
 		return
 	}
 	common.OptionMapRWMutex.RLock()
@@ -374,6 +382,7 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 	systemName := map[string]any{"SystemName": common.SystemName}
 	common.OptionMapRWMutex.RUnlock()
 	if !enabled {
+		common.SysLog(common.LogText("Password reset email skipped because password login is disabled (request %s)", requestID))
 		return
 	}
 	if preferred := user.GetSetting().Language; preferred != "" {
@@ -395,8 +404,10 @@ func deliverPasswordResetEmail(email, lang, requestID string) {
 	}
 	if err := common.SendEmail(subject, strings.TrimSpace(user.Email), content); err != nil {
 		common.ConsumeCodeWithKey(storedEmail, code, common.PasswordResetPurpose)
-		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %T)", requestID, err))
+		common.SysError(common.LogText("Password reset email delivery failed (request %s, error %v)", requestID, err))
+		return
 	}
+	common.SysLog(common.LogText("Password reset email sent (request %s)", requestID))
 }
 
 type PasswordResetRequest struct {
