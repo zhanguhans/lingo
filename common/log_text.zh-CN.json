@@ -875,5 +875,9 @@
   "zhipu_image_missing_url": "智谱图片接口没有返回 URL",
   "¥%.6f quota": "¥%.6f 额度",
   "＄%.6f quota": "＄%.6f 额度",
-  "plugin scheduled failed: plugin=%s channel_id=%d key_index=%d category=%s": "插件定时任务失败：plugin=%s channel_id=%d key_index=%d category=%s"
+  "plugin scheduled failed: plugin=%s channel_id=%d key_index=%d category=%s": "插件定时任务失败：plugin=%s channel_id=%d key_index=%d category=%s",
+  "Image captcha Redis store is unavailable": "图形验证码 Redis 存储不可用",
+  "Failed to consume image captcha in Redis": "在 Redis 中消费图形验证码失败",
+  "Registration verification code cleanup failed (request %s)": "注册验证码清理失败（请求 %s）",
+  "Password reset token cleanup failed (request %s)": "密码重置令牌清理失败（请求 %s）"
 }
